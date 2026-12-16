@@ -1,0 +1,18 @@
+# Hydro Thunder Hurricane Ryubing test config
+license_mask = 1
+menu_shared_fonts = false
+renut_prefetch_selftest = false
+banjo_window_blocks = false
+banjo_deko3d_gpu_region = false
+msaa_level = 1
+frame_cap = "Off"
+log_level = "info"
+log_file_writer = false
+banjo_show_fps = true
+nfsmw_captura_cada_s = 10
+banjo_renut_render_height_handheld = 720
+banjo_renut_render_height_docked = 1080
+banjo_renut_display_height_docked = 1080
+input_script = "38:START,44:A,50:A,56:A,62:A,68:A,74:RT@30"
+# test runs keep the renderer report (the built-in default is 0 for players)
+prototype_report_seconds = 10

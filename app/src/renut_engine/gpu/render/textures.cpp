@@ -3918,6 +3918,13 @@ uint32_t SamplerSlotUncached(const TextureFetch &fetch, RenderScale lod_scale) {
   auto sampler = s.device->createSampler(desc);
   if (!sampler)
     return made_at_another_ratio(kLinearClampSamplerSlot);  // port 482
+  // The sampler census above reports guest requests, before the AF floor and format checks.
+  if (min_anisotropy > 1 && desc.anisotropyEnabled && banjo::renut_gpu::DiagFormatsOn()) {
+    static unsigned logged = 0;
+    if (logged++ < 4)
+      RGPU_INFO("[formats] sampler {} created with {}x AF (guest format {}, mips {}..{})",
+                slot, desc.maxAnisotropy, u32(fetch.Format()), fetch.MinMipLevel(), fetch.MaxMipLevel());
+  }
   s.sampler_slot_used[slot] = true;
   s.sampler_set->setSampler(slot, sampler.get());
   for (uint32_t v = 1; v < kSamplerVariants; ++v) {

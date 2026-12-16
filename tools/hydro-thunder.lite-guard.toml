@@ -1,0 +1,18 @@
+# Hydro Thunder Hurricane — Switch Lite test config (720p handheld OC / 1080p docked)
+license_mask = 1
+msaa_level = 1
+frame_cap = "Off"
+banjo_show_fps = true
+banjo_gpu_boost = true
+banjo_renut_render_height_handheld = 720
+banjo_renut_render_height_docked = 1080
+banjo_renut_display_height_docked = 1080
+log_level = "info"
+log_file_writer = false
+log_network = "10.0.0.83:9999"
+banjo_stall_watch_seconds = 3
+input_script = "25:START,30:A@3r,35:A@3r,40:A@3r,45:A@3r,50:A@3r,55:A@3r,60:A@3r,65:A@3r,70:RT@230,75:A@3r,80:A@3r,85:A@3r,90:A@3r,95:A@3r,100:A@3r,105:A@3r,110:A@3r"
+# guard run (app/out/switch-guard): every native checked against its recompiled original
+banjo_hot_guard_calls = 4000
+banjo_hot_guard_period = 64
+prototype_report_seconds = 10

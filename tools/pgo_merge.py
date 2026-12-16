@@ -33,7 +33,9 @@ import subprocess
 import sys
 import time
 
-TOOL = 'C:/devkitPro/devkitA64/bin/aarch64-none-elf-gcov-tool.exe'
+TOOL = ('C:/devkitPro/devkitA64/bin/aarch64-none-elf-gcov-tool.exe'
+        if os.name == 'nt' else
+        os.path.join(os.environ.get('DEVKITPRO', '/opt/devkitpro'), 'devkitA64/bin/aarch64-none-elf-gcov-tool'))
 
 
 def source_root_hash(root):

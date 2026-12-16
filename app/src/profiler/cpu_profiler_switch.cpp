@@ -979,6 +979,8 @@ void os::switch_cpu_profiler::WriteLog(const char* text, size_t size)
         fwrite(text, 1, size, file);
         fflush(file);
     }
+    fwrite(text, 1, size, stderr);
+    fflush(stderr);
     mutexUnlock(&mutex);
 }
 

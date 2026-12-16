@@ -422,8 +422,8 @@ bool BuildTarget(HostSurface &surface, const d3d::SurfaceDesc &desc, uint32_t mi
     if (surface.format == plume::RenderFormat::D24_UNORM_S8_UINT) {
       static uint32_t logged = 0;
       if (logged++ < 16)
-        RGPU_INFO("Depth target {:08X}: {}x{} x{} samples, 24-bit unorm depth with stencil (banjo_deko3d_depth24)",
-                  surface.guest_va, surface.width, surface.height, u32(surface.samples));
+        RGPU_INFO("Depth target {:08X}: {}x{} x{} samples (guest x{}), 24-bit unorm depth with stencil (banjo_deko3d_depth24)",
+                  surface.guest_va, surface.width, surface.height, u32(surface.samples), u32(SampleCount(surface.info_word)));
     }
   } else {
     surface.format = SurfaceColorFormat(desc);

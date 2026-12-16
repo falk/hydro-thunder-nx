@@ -470,32 +470,18 @@ std::vector<Setting> MakeSettings(const std::string& file) {
   for (int i = 0; i < kMenuLanguages; ++i)
     languages.push_back(Q(kMenuLanguageNames[i], kMenuLanguageKeys[i]));
   add(T_LANGUAGE, "language", true, languages, 0, Tr(H_LANGUAGE));
-  // pgr3-nx (2026-12-01): "Game" first, the default: the game's own presentation interval (katamari_keys.cpp).
-  // pgr4-nx (2026-12-11, the user: "make sure you can change the frame cap in increments of 5 from 30 to 60 please in
-  // the user menu"): 30 to 60 in steps of 5 (katamari_keys.cpp's limiter paces any rate).
+  // Simplified Switch graphics preset: Quality (locked 30 fps) vs Performance (unlocked fps).
   {
-    std::vector<Choice> caps{Q("Game", "Game")};
-    for (int fps = 30; fps <= 60; fps += 5)
-      caps.push_back(Q(std::to_string(fps) + " fps", std::to_string(fps)));
-    caps.push_back(Q(Tr(C_OFF), "Off"));
-    add(T_FRAMERATE, "frame_cap", false, std::move(caps), 0, Tr(H_FRAMERATE));
+    Setting mode;
+    mode.label = "Graphics Mode";
+    mode.key = "__graphics_mode";
+    mode.help = "Quality: locked 30 fps, 2x MSAA, 4x AF. Performance: unlocked fps, MSAA off, 2x AF.";
+    mode.choices = {C("Quality (30 fps)", "quality", "\"quality\""),
+                    C("Performance (Unlocked)", "performance", "\"performance\"")};
+    mode.default_choice = 0;
+    mode.apply_on_close = true;
+    s.push_back(std::move(mode));
   }
-  add(T_HANDHELD, "banjo_renut_render_height_handheld", false,
-      {C("960x540", "540", "540"), C("1024x576", "576", "576"), C("1088x612", "612", "612"),
-       C("1152x648", "648", "648"), C("1216x684", "684", "684"), C("1280x720", "720", "720")},
-      5, Tr(H_HANDHELD));
-  // rr6-nx (2026-11-22, the user: "a separate toggle for handheld and docked dynamic resolution"): each mode's switch
-  // under its fixed resolution; the help says its range (banjo_renut_dynamic_*_low / _high, as set).
-  const auto lines = [](const char *key) { return std::atoi(rex::cvar::GetFlagByName(key).c_str()); };
-  add(T_DYN_HANDHELD, "banjo_renut_dynamic_resolution_handheld", false, on_off(), 1,
-      TrDD(H_DYN_HANDHELD, lines("banjo_renut_dynamic_handheld_low"), lines("banjo_renut_dynamic_handheld_high")));
-  add(T_DOCKED, "banjo_renut_render_height_docked", false,
-      {C("1280x720", "720", "720"), C("1408x792", "792", "792"), C("1536x864", "864", "864"),
-       C("1600x900", "900", "900"), C("1664x936", "936", "936"), C("1728x972", "972", "972"),
-       C("1792x1008", "1008", "1008"), C("1920x1080", "1080", "1080")},
-      5, Tr(H_DOCKED));
-  add(T_DYN_DOCKED, "banjo_renut_dynamic_resolution_docked", false, on_off(), 0,
-      TrDD(H_DYN_DOCKED, lines("banjo_renut_dynamic_docked_low"), lines("banjo_renut_dynamic_docked_high")));
   // ssasr-nx (2026-11-28, the user: "could we also add an option in the games config in game menu to adjust the gamma
   // or something like that because it's so bright"): ssasr_brightness (present.cpp), -5 darker to +3 brighter, live.
   // Only where the key is defined (the add above skips it elsewhere).
@@ -506,23 +492,6 @@ std::vector<Setting> MakeSettings(const std::string& file) {
     add(T_BRIGHTNESS, "ssasr_brightness", false, std::move(steps), 5, Tr(H_BRIGHTNESS));  // 0
   }
   add(T_RUMBLE, "input_rumble", false, on_off(), 0, Tr(H_RUMBLE), /*always_in_file=*/false);
-  // pgr4-nx (2026-12-11, the user: "instead of SMAA handheld/docked it will say Handheld anti-aliasing with No SMAA or
-  // FXAA as an option", "also in the ingame config let users choose between a Bilinear upscale like we have now or
-  // FSR1"): each console mode's anti-aliasing (renut_aa_handheld / _docked: Off, SMAA, or FXAA, the cheaper one), and the
-  // upscale of an internal resolution below the display's (banjo_renut_upscale_filter: bilinear 0, FSR 1 2; the user:
-  // "In the menu give option for FSR Full which is current implementation and FSR Lite which will lack RCAS": FSR Lite
-  // 5, EASU alone). SMAA by
-  // default (the base's banjo_renut_smaa); a build without the keys keeps the SMAA row.
-  if (rex::cvar::GetFlagInfo("renut_aa_handheld") && rex::cvar::GetFlagInfo("renut_aa_docked")) {
-    const auto aa = [] { return std::vector<Choice>{Q(Tr(C_OFF), "Off"), Q("SMAA", "SMAA"), Q("FXAA", "FXAA")}; };
-    add(T_AA_HANDHELD, "renut_aa_handheld", false, aa(), 1, Tr(H_AA_HANDHELD));
-    add(T_AA_DOCKED, "renut_aa_docked", false, aa(), 1, Tr(H_AA_DOCKED));
-    add(T_UPSCALE, "banjo_renut_upscale_filter", false,
-        {C("Nearest", "3", "3"), C("Bilinear", "0", "0"), C("FSR Full", "2", "2"), C("FSR Lite", "5", "5")}, 1,
-        Tr(H_UPSCALE));
-  } else {
-    add(T_SMAA, "banjo_renut_smaa", false, on_off(), 0, Tr(H_SMAA));
-  }
   // pgr4-nx (2026-12-11, the user: "please add this" (blacklight_reswitch's LSFG), "this will be another option in the
   // user menu through button combination"): frame generation (renut_engine/gpu/backend/lsfg_present.cpp; off by
   // default) and its network, both at once; a build without them keeps no rows.
@@ -532,25 +501,6 @@ std::vector<Setting> MakeSettings(const std::string& file) {
     add(T_LSFGQ, "renut_lsfg_performance", false,
         {C(Tr(C_LSFG_PERF), "true", "true"), C(Tr(C_LSFG_QUAL), "false", "false")}, 0, Tr(H_LSFGQ));
   }
-  // katamari-nx (2026-11-24, the user: "Make sure 4xmsaa is on by default"): Katamari's default is 4x (its toml and
-  // built-in settings), so the menu's reset gives 4x there; the base's default stays off (port 118).
-#if defined(KATAMARI_BUILTIN_CONFIG)
-  constexpr int kMsaaDefault = 2;
-#else
-  constexpr int kMsaaDefault = 0;
-#endif
-  add(T_MSAA, "msaa_level", false, {C(Tr(C_OFF), "1", "1"), C("2x", "2", "2"), C("4x", "4", "4")}, kMsaaDefault,
-      Tr(H_MSAA));
-  // Port 540 (pgr3-nx): MSAA and SMAA per console mode, when the per-mode keys rule (else the rows above stay as they
-  // are: they write the keys that are read).
-  {
-    const ModeText& mode = kModeText[g_lang >= 0 && g_lang < kMenuLanguages ? g_lang : 0];
-    SplitRow(s, "banjo_renut_smaa", banjo::renut_gpu::SmaaPerMode(), mode);
-    SplitRow(s, "msaa_level", banjo::renut_gpu::MsaaPerMode(), mode);
-  }
-  // blur-nx (2026-11-18, the user: "make 4 core mode an option ... on by default and a warning that it is highly
-  // reccomended to be left on").
-  add(T_FOURCORE, "four_core_mode", true, on_off(), 0, Tr(H_FOURCORE));
   add(T_XBOXLAYOUT, "input_xbox_layout", false, on_off(), 0, Tr(H_XBOXLAYOUT));
   add(T_SIDEWAYS, "input_joycon_sideways", false, on_off(), 0, Tr(H_SIDEWAYS));
   add(T_SIDEWAYS_STICK, "input_joycon_sideways_stick", false, on_off(), 0, Tr(H_SIDEWAYS_STICK));
@@ -663,6 +613,19 @@ int FindChoice(const Setting& s, const std::string& raw) {
 }
 
 std::string CurrentRaw(const Setting& s) {
+  if (s.key == "__graphics_mode") {
+    return BlurFrameCapNow() <= 0 ? "performance" : "quality";
+  }
+  if (s.key == "renut_rcas_stops") {
+    if (!REXCVAR_QUERY(bool, renut_rcas))
+      return "off";
+    const double stops = REXCVAR_QUERY(double, renut_rcas_stops);
+    for (const Choice& c : s.choices)
+      if (c.raw != "off" && std::atof(c.raw.c_str()) == stops)
+        return c.raw;
+    // Keep custom TOML strengths unchanged until the player edits this row.
+    return std::to_string(std::lround(100.0 * std::exp2(-stops))) + "%";
+  }
   if (s.key == "frame_cap") {
     const int fps = BlurFrameCapNow();
     return fps <= 0 ? "Off" : std::to_string(fps);
@@ -941,6 +904,24 @@ void GameMenuDialog::Apply(Setting& s) {
   if (s.restart || s.value < 0)
     return;  // read at start: written for the next one
   const Choice& c = s.choices[size_t(s.value)];
+  if (s.key == "__graphics_mode") {
+    const bool perf = (c.raw == "performance");
+    BlurSetFrameCapLive(perf ? 0 : 30);
+    rex::cvar::SetFlagByName("msaa_level", perf ? "1" : "2");
+    rex::cvar::SetFlagByName("renut_anisotropic_filtering", perf ? "2x" : "4x");
+    rex::cvar::SetFlagByName("renut_rcas", "true");
+    rex::cvar::SetFlagByName("renut_rcas_stops", "1.0");
+    rex::cvar::SetFlagByName("banjo_renut_dynamic_resolution_handheld", "false");
+    rex::cvar::SetFlagByName("banjo_renut_dynamic_resolution_docked", "false");
+    return;
+  }
+  if (s.key == "renut_rcas_stops") {
+    const bool enabled = c.raw != "off";
+    if ((enabled && !rex::cvar::SetFlagByName(s.key, c.raw)) ||
+        !rex::cvar::SetFlagByName("renut_rcas", enabled ? "true" : "false"))
+      REXLOG_WARN("game menu: AMD RCAS {} not taken", c.label);
+    return;
+  }
   if (s.key == "frame_cap") {
     BlurSetFrameCapLive(c.raw == "Off" ? 0 : c.raw == "Game" ? -2 : std::atoi(c.raw.c_str()));  // pgr3-nx: -2 "Game"
     return;
@@ -971,6 +952,21 @@ void GameMenuDialog::Save() {
     if (!s.dirty || s.key == kResetKey || s.value < 0)
       return;
     s.dirty = false;
+    if (s.key == "__graphics_mode") {
+      const bool perf = (s.choices[size_t(s.value)].raw == "performance");
+      edits.push_back({"frame_cap", false, perf ? "\"Off\"" : "\"30\""});
+      edits.push_back({"msaa_level", false, perf ? "1" : "2"});
+      edits.push_back({"renut_anisotropic_filtering", false, perf ? "\"2x\"" : "\"4x\""});
+      edits.push_back({"renut_rcas", false, "true"});
+      edits.push_back({"renut_rcas_stops", false, "1.0"});
+      return;
+    }
+    if (s.key == "renut_rcas_stops") {
+      const bool enabled = s.choices[size_t(s.value)].raw != "off";
+      edits.push_back({"renut_rcas", false, enabled ? "true" : "false"});
+      if (!enabled)
+        return;
+    }
     FileEdit e;
     e.key = s.key;
     if (!s.always_in_file && s.value == s.default_choice)

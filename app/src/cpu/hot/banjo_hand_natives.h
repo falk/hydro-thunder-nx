@@ -1134,6 +1134,512 @@ template <class S>
 
 }  // namespace n_827E6F50
 
+// hydro-thunder-nx (XDK 2.0.11164): memcpy (sub_826A1E70) and memset (sub_826A2E60), matched by tools/natives_find.py.
+namespace n_826A1E70 {
+template <class S>
+[[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+  return n_82C111C0::Native(ctx, base, s);
+}
+}  // namespace n_826A1E70
+
+namespace n_826A2E60 {
+template <class S>
+[[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+  return n_82C116F0::Native(ctx, base, s);
+}
+}  // namespace n_826A2E60
+
+// hydro-thunder-nx (2026-12-14, matched by tools/natives_find.py, out/natives_found.csv; read in the generated code):
+// Direct3D's two float-constant writers, sub_822C8E98 (vertex: `addi r10,r4,120`, mask `ld/std r11,0(r3)`) and
+// sub_822C8F70 (pixel: `addi r10,r4,376`, mask at r3 + 8). Bangai-O HD's 8216E370 / 8216E448 instruction for
+// instruction: frameless, no r31 save, so the base's constants::Upload as is (it writes no stack slot either).
+namespace n_822C8E98 {
+template <class S>
+[[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+  return constants::Upload(ctx, base, s, 120, 0);
+}
+}  // namespace n_822C8E98
+
+namespace n_822C8F70 {
+template <class S>
+[[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+  return constants::Upload(ctx, base, s, 376, 8);
+}
+}  // namespace n_822C8F70
+
+// sub_822DB630: Direct3D's state flush of register words (N&B's sub_821FBC70 instruction for instruction:
+// `stwu r1,-144(r1)`, the write pointer at device + 48, its limit at + 52), the same native.
+namespace n_822DB630 {
+template <class S>
+[[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+  return n_821FBC70::Native(ctx, base, s);
+}
+}  // namespace n_822DB630
+
+// hydro-thunder-nx (2026-12-14): the game's sine, sub_826A14E0, f1 = sin(f1): Blur's sub_82954478 instruction for
+// instruction (tools/natives_find.py, 56 words; checked again in the generated code), so Blur's native
+// (natives/blur/blur_hand_natives_jq012.h, n_82954478) with this image's constants: the table at 0x828164E8
+// (lis r11,-32127; addi r11,r11,25832: Blur's 0x82C40200), 1.0 at 0x82000E90 (lis r10,-32256; lfd f30,3728(r10):
+// Blur's 0x82005090) and the limit's result at 0x82816898 (lfd f0,26776(r11): Blur's 0x82C40908). Called per
+// element by sub_821D3EF8 inside sub_8218A6C0, the main thread's hottest code in the race (17 % of its samples on the
+// Lite, 2026-12-14). Range reduction by pi (fctid of |x| / pi through the stack), a degree-17 polynomial in x^2 by
+// eight fused multiply-adds, the sign from the reduction's parity, a constant past the limit (fsel). Writes as the
+// original: |x| at r1 - 24, the truncated reduction at r1 - 32 and, unless REX_NV_SAVES_ELIDE, the zero save slots
+// at r1 - 16 and r1 - 8 (f30, f31: locals); ends with the flush mode off (the original's first lfs switches it).
+// Declines a stack whose 32 bytes below r1 wrap or reach the image (0x82000000-0x83000020), where the constants are.
+// Scratch not reproduced (hand.txt exact=f1): f2-f13, r8, r9, r10. Key: katamari_hand_sine (kSine, unused here).
+namespace ht_sine {
+[[gnu::always_inline]] inline uint32_t Ld32(const uint8_t* p) {
+  uint32_t v;
+  std::memcpy(&v, p, 4);
+  return __builtin_bswap32(v);
+}
+[[gnu::always_inline]] inline uint64_t Ld64(const uint8_t* p) {
+  uint64_t v;
+  std::memcpy(&v, p, 8);
+  return __builtin_bswap64(v);
+}
+[[gnu::always_inline]] inline void St64(uint8_t* p, uint64_t v) {
+  v = __builtin_bswap64(v);
+  std::memcpy(p, &v, 8);
+}
+[[gnu::always_inline]] inline double D64(uint64_t b) {
+  double d;
+  std::memcpy(&d, &b, 8);
+  return d;
+}
+[[gnu::always_inline]] inline uint64_t U64(double d) {
+  uint64_t b;
+  std::memcpy(&b, &d, 8);
+  return b;
+}
+[[gnu::always_inline]] inline float F32(uint32_t b) {
+  float f;
+  std::memcpy(&f, &b, 4);
+  return f;
+}
+// The flush-mode switch is an `msr fpcr` without a memory operand: Fence orders the loads after it, Pin keeps the
+// result where it stands (Blur's and Katamari's natives do the same).
+[[gnu::always_inline]] inline void Fence() { __asm__ __volatile__("" ::: "memory"); }
+template <class T>
+[[gnu::always_inline]] inline void Pin(T& x) {
+#if defined(__aarch64__)
+  __asm__ __volatile__("" : "+w"(x));
+#elif defined(__x86_64__) || defined(_M_X64)
+  __asm__ __volatile__("" : "+x"(x));
+#endif
+}
+struct SinK {
+  double c8, c16, c40, c48, c56, c64, c72, c80, c88, c96, c104, c112;  // doubles at 0x828164E8 + offset
+  double flo, fhi;                                                     // the floats at +32 and +28, widened
+  double one;                                                          // 0x82000E90
+  double big;                                                          // 0x82816898
+};
+[[gnu::always_inline]] inline SinK LoadSinK(uint8_t* base) {
+  const uint8_t* t = ::banjo::hot::Raw(base, 0x828164E8u);
+  SinK k;
+  k.c8 = D64(Ld64(t + 8));
+  k.c16 = D64(Ld64(t + 16));
+  k.c40 = D64(Ld64(t + 40));
+  k.c48 = D64(Ld64(t + 48));
+  k.c56 = D64(Ld64(t + 56));
+  k.c64 = D64(Ld64(t + 64));
+  k.c72 = D64(Ld64(t + 72));
+  k.c80 = D64(Ld64(t + 80));
+  k.c88 = D64(Ld64(t + 88));
+  k.c96 = D64(Ld64(t + 96));
+  k.c104 = D64(Ld64(t + 104));
+  k.c112 = D64(Ld64(t + 112));
+  k.flo = double(F32(Ld32(t + 32)));
+  k.fhi = double(F32(Ld32(t + 28)));
+  k.one = D64(Ld64(::banjo::hot::Raw(base, 0x82000E90u)));
+  k.big = D64(Ld64(::banjo::hot::Raw(base, 0x82816898u)));
+  return k;
+}
+// Blur's SinEval, operation for operation as the generated code has it (the fused multiply-adds only where the
+// original has fmadd / fnmsub). Exact in either flush mode as long as no operation sees or makes a denormal double.
+[[gnu::always_inline]] inline double SinEval(const SinK& k, double x, uint64_t& abs_bits, uint64_t& trunc_bits) {
+  abs_bits = U64(x) & 0x7FFFFFFFFFFFFFFFull;
+  const double f0 = D64(abs_bits);
+  const double scaled = k.c8 * f0;
+  const int64_t rounded = ::rex::ppc::fctid(scaled);
+  const double f12 = ::rex::ppc::GeZeroAnyMode(x) ? k.fhi : k.flo;
+  const double n = double(rounded);
+  const double r1 = -std::fma(k.c40, n, -f0);
+  const int64_t z = ::rex::ppc::fctidz(n);
+  trunc_bits = uint64_t(z);
+  const bool odd = (z & 1) != 0;
+  const double f9 = -std::fma(k.c48, n, -r1);
+  const double sq = f9 * f9;
+  double p = std::fma(k.c112, sq, k.c104);
+  p = std::fma(p, sq, k.c96);
+  p = std::fma(p, sq, k.c88);
+  p = std::fma(p, sq, k.c80);
+  p = std::fma(p, sq, k.c72);
+  p = std::fma(p, sq, k.c64);
+  p = std::fma(p, sq, k.c56);
+  p = std::fma(p, sq, k.one);
+  double v = p * f9;
+  if (odd) v = -v;
+  v = v * f12;
+  if (abs_bits == 0) return x;
+  const double diff = f0 - k.c16;
+  return ::rex::ppc::GeZeroAnyMode(diff) ? k.big : v;
+}
+}  // namespace ht_sine
+
+namespace n_826A14E0 {
+template <class S>
+[[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, [[maybe_unused]] S& s) {
+  if (!On(kSine)) [[unlikely]] return false;
+  const uint32_t sp = ctx.r1.u32;
+  if (!detail::Straight(sp - 32u, 32) || uint32_t(sp - 0x82000000u) < 0x01000020u) [[unlikely]] return false;
+  s.Hand(kSine, 0);
+  const double x = ctx.f1.f64;
+  ctx.fpscr.disableFlushMode();  // the original's lfs switch: the arithmetic below runs with the mode off
+  ht_sine::Fence();
+  const ht_sine::SinK k = ht_sine::LoadSinK(base);
+  uint64_t abs_bits, trunc_bits;
+  double result = ht_sine::SinEval(k, x, abs_bits, trunc_bits);
+  ht_sine::Pin(result);  // finished before any later flush-mode switch
+#if defined(REX_NV_SAVES_ELIDE)
+  constexpr uint32_t kBytes = 16;
+#else
+  constexpr uint32_t kBytes = 32;
+#endif
+  if (!s.Note(sp - 32u, kBytes)) [[unlikely]] return true;  // the guard's logged form's run is over
+  ::banjo::hot::Card(base, sp - 32u, kBytes);
+  uint8_t* d = ::banjo::hot::Raw(base, sp - 32u);
+  ht_sine::St64(d, trunc_bits);
+  ht_sine::St64(d + 8, abs_bits);
+#if !defined(REX_NV_SAVES_ELIDE)
+  ht_sine::St64(d + 16, 0);
+  ht_sine::St64(d + 24, 0);
+#endif
+  ctx.f1.f64 = result;
+  return true;
+}
+}  // namespace n_826A14E0
+
+// hydro-thunder-nx (2026-12-14): sub_823FBD18, a point times a 4x4 matrix (r3 = the result, r4 = the point, r5 = the
+// matrix's 64 bytes; any alignment), inlined into sub_821D5CE0's and sub_821D6640's copies (the scene traversal, 12-18 %
+// of the main thread in the busiest race window) through sub_821957B0's bounding sphere. The original: aligned lvx128
+// of every block the operands touch, lvsl + vperm128 to line them up, vspltw128 of z, y, x, then
+// v13 = vmaddfp(row2, z, row3), v13 = vmaddfp(y, row1, v13), v0 = vmaddfp(x, row0, v13) (vfmaq_f32 in this build:
+// SASRT_VMX_FUSED_MADD), stvlx + stvrx: the 16 bytes at r3. NEON here: unaligned 16-byte loads with each word's bytes
+// swapped, the same three fused multiply-adds in the same order lane by lane (each lane's arithmetic is its own), one
+// unaligned 16-byte store. Every register the original writes is set as it leaves it, in the recompiler's layout
+// (host lane i = big-endian element 3 - i): r7-r11, v0, v7-v13, v59-v63.
+namespace n_823FBD18 {
+namespace h {
+// The aligned 16 bytes at ea, as lvx128 gives them (REX_BSWAP128 of the block).
+[[gnu::always_inline]] inline uint8x16_t Block(uint8_t* base, uint32_t ea) {
+  const uint8x16_t b = vld1q_u8(::banjo::hot::Raw(base, ea & ~0xFu));
+  return vrev64q_u8(vextq_u8(b, b, 8));  // the 16 bytes reversed
+}
+// 16 bytes at any address, each big-endian word to a float: lane j = element j.
+[[gnu::always_inline]] inline float32x4_t Elements(uint8_t* base, uint32_t ea) {
+  return vreinterpretq_f32_u8(vrev32q_u8(vld1q_u8(::banjo::hot::Raw(base, ea))));
+}
+// Element order (lane j = element j) to the recompiler's (lane i = element 3 - i).
+[[gnu::always_inline]] inline uint8x16_t Host(float32x4_t v) {
+  const uint32x4_t r = vrev64q_u32(vreinterpretq_u32_f32(v));
+  return vreinterpretq_u8_u32(vextq_u32(r, r, 2));
+}
+[[gnu::always_inline]] inline void SetV(PPCVRegister& v, uint8x16_t x) { vst1q_u8(v.u8, x); }
+}  // namespace h
+
+template <class S>
+[[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, [[maybe_unused]] S& s) {
+  if (!On(kVecSet)) [[unlikely]] return false;
+  const uint32_t r3 = ctx.r3.u32, r4 = ctx.r4.u32, r5 = ctx.r5.u32;
+  if (!detail::Straight(r3, 16) || !detail::Straight(r4, 16) || !detail::Straight(r5, 64)) [[unlikely]] return false;
+  // A physical-view boundary inside a range would split it between two host places: declined.
+  if (::banjo::hot::PhysOff(r3) != ::banjo::hot::PhysOff(r3 + 15u) || ::banjo::hot::PhysOff(r4) != ::banjo::hot::PhysOff(r4 + 15u) ||
+      ::banjo::hot::PhysOff(r5) != ::banjo::hot::PhysOff(r5 + 63u))
+    [[unlikely]] return false;
+  s.Hand(kVecSet, 0);
+  // Everything read before the store (the result may overlap the point or the matrix).
+  // The guest loads the blocks containing the first and twelfth bytes of xyz.
+  // At offsets 1..4 they are the same block, so v60's unused fourth word
+  // wraps into that block. A 16-byte load from r4 gives the wrong live register.
+  const uint8x16_t shift = vld1q_u8(&VectorShiftTableL[(r4 & 15u) * 16]);
+  const uint8x16x2_t blocks = {{vld1q_u8(::banjo::hot::Raw(base, r4 & ~15u)),
+                               vld1q_u8(::banjo::hot::Raw(base, (r4 + 11u) & ~15u))}};
+  const uint8x16_t point = vqtbl2q_u8(blocks, shift);
+  const float32x4_t p = vreinterpretq_f32_u8(point);
+  const float32x4_t row0 = h::Elements(base, r5), row1 = h::Elements(base, r5 + 16u), row2 = h::Elements(base, r5 + 32u),
+                    row3 = h::Elements(base, r5 + 48u);
+  const float32x4_t x = vdupq_laneq_f32(p, 3), y = vdupq_laneq_f32(p, 2), z = vdupq_laneq_f32(p, 1);
+  const float32x4_t acc1 = vfmaq_f32(row3, row2, z);   // vmaddfp v13,v13,v9,v12
+  const float32x4_t acc2 = vfmaq_f32(acc1, y, row1);   // vmaddfp v13,v8,v11,v13
+  const float32x4_t out = vfmaq_f32(acc2, x, row0);    // vmaddfp v0,v10,v0,v13
+  // The raw blocks the original loaded (its v59-v63) and the lvsl control of the point (v7), as it leaves them.
+  const uint8x16_t b61 = h::Block(base, r5), b62 = h::Block(base, r5 + 16u), b63 = h::Block(base, r5 + 32u),
+                   b59 = h::Block(base, r5 + 63u);
+  if (!s.Note(r3, 16)) [[unlikely]] return true;
+  ::banjo::hot::Card(base, r3, 16);
+  vst1q_u8(::banjo::hot::Raw(base, r3), vrev32q_u8(vreinterpretq_u8_f32(out)));
+  ctx.r7.s64 = 63;
+  ctx.r8.s64 = 48;
+  ctx.r9.s64 = 32;
+  ctx.r10.s64 = 11;
+  ctx.r11.s64 = 16;
+  h::SetV(ctx.v0, h::Host(out));
+  h::SetV(ctx.v7, shift);
+  h::SetV(ctx.v8, h::Host(y));
+  h::SetV(ctx.v9, h::Host(z));
+  h::SetV(ctx.v10, h::Host(x));
+  h::SetV(ctx.v11, h::Host(row1));
+  h::SetV(ctx.v12, h::Host(row3));
+  h::SetV(ctx.v13, h::Host(acc2));
+  h::SetV(ctx.v59, b59);
+  h::SetV(ctx.v60, point);
+  h::SetV(ctx.v61, b61);
+  h::SetV(ctx.v62, b62);
+  h::SetV(ctx.v63, b63);
+  return true;
+}
+}  // namespace n_823FBD18
+
+// hydro-thunder-nx (2026-12-14): sub_823A5140, a half-float difference pass over rows of six components (the main
+// thread's second-hottest code in the race: 6.1-6.9 % of its samples on the Lite). Read in the generated code, the path
+// taken when the halfword at r3 + 38 is 6 (any other count: DECLINED, the copy runs its general loop):
+//   rows: r9 = 0 while r9 < (int16)[r3 + 36] (read again after each row); the row's pointers at r11 - 60 (A), r11 - 28
+//   (B) and r11 + 4 (D), r11 = r3 + 100 + 4 * row. Element k: a = unpack(A[k]), b = unpack(B[k]) (vupkd3d128 type 20:
+//   the D3D half bits moved into a float, no denormals, exponent 0 -> signed zero), w = (float)[r3 + 148],
+//   d = fmaf(a, w, -b) * scale (fmsubs, fmuls; scale = 1/64 at 0x82004A94), D[k] = pack(d) (vpkd3d128 5,2,0:
+//   NaN or |d| > 65504 -> 0x7FFF, small -> shifted out, flush-mode compare), sum = |d| + sum in single precision
+//   (from 0.0f at 0x82000E84).
+//   after the rows: pack(sum) as an integer, compared as a single with 1e-6 (0x82000EC8): not below -> 64 to the
+//   halfword at r3 + 144; r3 = 0.
+// The original moves every value through its 656-byte frame (stw of each half, lvx / vupkd3d128 / stvx, lfs, stfs,
+// lvx / vpkd3d128 / stvx, lwz, sth). Here the arithmetic stays in registers. The frame is still left exactly as the
+// original leaves it: no read of a pass sees a byte the previous pass wrote (checked over the six-element body: 36
+// reads, 36 writes), and every source block of a pass is disjoint from every destination block, so the final frame is
+// the last row's writes (each block a function of that row's values and the frame's bytes from before the call), then
+// the epilogue's (r1 + 20, block 16 packed in place, the doubleword at r1 + 96), and the back chain at r1 - 656.
+// Declines: a count other than 6, a frame that wraps, reaches the image or overlaps the object's first 256 bytes.
+// Key: katamari_hand_vec4_update (kVec4Update, not used by this port otherwise).
+namespace n_823A5140 {
+namespace h {
+[[gnu::always_inline]] inline uint16_t Ld16(uint8_t* base, uint32_t a) {
+  uint16_t v;
+  std::memcpy(&v, ::banjo::hot::Raw(base, a), 2);
+  return __builtin_bswap16(v);
+}
+[[gnu::always_inline]] inline uint32_t Ld32(uint8_t* base, uint32_t a) {
+  uint32_t v;
+  std::memcpy(&v, ::banjo::hot::Raw(base, a), 4);
+  return __builtin_bswap32(v);
+}
+[[gnu::always_inline]] inline void Put16(uint8_t* base, uint32_t a, uint16_t v) {
+  v = __builtin_bswap16(v);
+  std::memcpy(::banjo::hot::Raw(base, a), &v, 2);
+}
+[[gnu::always_inline]] inline void Put32(uint8_t* base, uint32_t a, uint32_t v) {
+  v = __builtin_bswap32(v);
+  std::memcpy(::banjo::hot::Raw(base, a), &v, 4);
+}
+[[gnu::always_inline]] inline void Put64(uint8_t* base, uint32_t a, uint64_t v) {
+  v = __builtin_bswap64(v);
+  std::memcpy(::banjo::hot::Raw(base, a), &v, 8);
+}
+[[gnu::always_inline]] inline float F(uint32_t b) {
+  float f;
+  std::memcpy(&f, &b, 4);
+  return f;
+}
+[[gnu::always_inline]] inline uint32_t U(float f) {
+  uint32_t b;
+  std::memcpy(&b, &f, 4);
+  return b;
+}
+// vupkd3d128 type 20, one lane, as the generated statement.
+[[gnu::always_inline]] inline uint32_t Unpack(uint32_t hv) {
+  if ((hv & 0x7C00u) == 0) return (hv & 0x8000u) << 16;
+  return ((hv & 0x8000u) << 16) | (((hv & 0x7C00u) + 0x1C000u) << 13) | ((hv & 0x03FFu) << 13);
+}
+// vpkd3d128 5,2,0, one lane, as the generated statement (its float compares, in the flush mode, by the bits: a
+// denormal is not above 65504; NaN and infinity are).
+[[gnu::always_inline]] inline uint16_t Pack(uint32_t u) {
+  const uint32_t t = u & 0x7FFFFFFFu;
+  const uint32_t e8 = t > 0x477FE000u ? 0xFFu : ((u & 0x7F800000u) >> 23);
+  uint32_t r;
+  if (e8 != 0xFFu) {
+    const uint32_t m = (u & 0x7FE000u) >> 13;
+    r = e8 > 0x70u ? (((e8 - 0x70u) << 10) + m) : (0x71u - e8 > 31u ? 0u : ((0x400u + m) >> (0x71u - e8)));
+  } else {
+    r = 0x7FFFu;
+  }
+  return uint16_t(r | ((u & 0x80000000u) >> 16));
+}
+// stvx128 of vupkd3d128 type 20 of the block at 'src' (big-endian halves 4-7 -> words 3-0's order as the statement).
+template <class S>
+[[gnu::always_inline]] inline bool UnpackBlock(uint8_t* base, S& s, uint32_t src, uint32_t dst) {
+  const uint32_t w0 = Unpack(Ld16(base, src + 8)), w1 = Unpack(Ld16(base, src + 10)), w2 = Unpack(Ld16(base, src + 12)),
+                 w3 = Unpack(Ld16(base, src + 14));
+  if (!s.Note(dst, 16)) [[unlikely]] return false;
+  ::banjo::hot::Card(base, dst, 16);
+  Put32(base, dst, w0);
+  Put32(base, dst + 4, w1);
+  Put32(base, dst + 8, w2);
+  Put32(base, dst + 12, w3);
+  return true;
+}
+// stvx128 of vor128 + vpkd3d128 5,2,0 of the block at 'src': bytes 0-7 as they are, halves 4-7 the packed words 0-3.
+template <class S>
+[[gnu::always_inline]] inline bool PackBlock(uint8_t* base, S& s, uint32_t src, uint32_t dst) {
+  const uint32_t q0 = Ld32(base, src), q1 = Ld32(base, src + 4);
+  const uint16_t p0 = Pack(Ld32(base, src)), p1 = Pack(Ld32(base, src + 4)), p2 = Pack(Ld32(base, src + 8)),
+                 p3 = Pack(Ld32(base, src + 12));
+  if (!s.Note(dst, 16)) [[unlikely]] return false;
+  ::banjo::hot::Card(base, dst, 16);
+  Put32(base, dst, q0);
+  Put32(base, dst + 4, q1);
+  Put16(base, dst + 8, p0);
+  Put16(base, dst + 10, p1);
+  Put16(base, dst + 12, p2);
+  Put16(base, dst + 14, p3);
+  return true;
+}
+template <class S>
+[[gnu::always_inline]] inline bool Word(uint8_t* base, S& s, uint32_t a, uint32_t v) {
+  if (!s.Note(a, 4)) [[unlikely]] return false;
+  ::banjo::hot::Card(base, a, 4);
+  Put32(base, a, v);
+  return true;
+}
+// The frame offsets of the six elements (from r1 after stwu r1,-656): the word of A's half and its block, the block
+// it is unpacked into; the same for B; the word of d, its block and the packed block.
+struct Slots {
+  uint16_t a_word, a_src, a_dst, b_word, b_src, b_dst, d_word, d_src, d_dst;
+};
+inline constexpr Slots kSlots[6] = {
+    {108, 96, 448, 316, 304, 416, 484, 480, 512}, {556, 544, 368, 588, 576, 176, 532, 528, 208},
+    {412, 400, 240, 508, 496, 272, 436, 432, 128}, {348, 336, 144, 572, 560, 464, 164, 160, 192},
+    {236, 224, 320, 268, 256, 288, 356, 352, 384}, {60, 48, 80, 76, 64, 32, 116, 112, 16},
+};
+}  // namespace h
+
+template <class S>
+[[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, [[maybe_unused]] S& s) {
+  if (!On(kVec4Update)) [[unlikely]] return false;
+  const uint32_t obj = ctx.r3.u32, sp = ctx.r1.u32, fr = sp - 656u;
+  if (h::Ld16(base, obj + 38) != 6) return false;
+  if (!detail::Straight(fr, 656) || uint32_t(fr - 0x82000000u) < 0x01000000u + 656u) [[unlikely]] return false;
+  if (uint32_t(obj - fr) < 656u || uint32_t(fr - obj) < 0x100u) [[unlikely]] return false;
+  s.Hand(kVec4Update, 0);
+#if !defined(REX_BACK_CHAIN_ELIDE)
+  if (!h::Word(base, s, fr, sp)) [[unlikely]] return true;  // stwu r1,-656(r1)
+#endif
+  const float scale = h::F(h::Ld32(base, 0x82004A94u));
+  float sum = h::F(h::Ld32(base, 0x82000E84u));
+  uint16_t last_a[6] = {}, last_b[6] = {};
+  uint32_t last_d[6] = {};
+  float last_w = 0.0f, last_t4 = 0.0f, sum_to_d4 = 0.0f;  // the float registers the last row leaves (below)
+  bool rows_ran = false;
+  if (int32_t(int16_t(h::Ld16(base, obj + 36))) > 0) {
+    uint32_t r11 = obj + 100;
+    int32_t row = 0;
+    do {
+      for (uint32_t k = 0; k < 6; ++k) {
+        const uint32_t pd = h::Ld32(base, r11 + 4), pa = h::Ld32(base, r11 - 60), pb = h::Ld32(base, r11 - 28);
+        const uint16_t ha = h::Ld16(base, pa + 2 * k), hb = h::Ld16(base, pb + 2 * k);
+        const float w = h::F(h::Ld32(base, obj + 148));
+        const float t = __builtin_fmaf(h::F(h::Unpack(ha)), w, -h::F(h::Unpack(hb)));
+        const float d = t * scale;
+        const uint32_t db = h::U(d);
+        if (!s.Note(pd + 2 * k, 2)) [[unlikely]] return true;
+        ::banjo::hot::Card(base, pd + 2 * k, 2);
+        h::Put16(base, pd + 2 * k, h::Pack(db));
+        sum = __builtin_fabsf(d) + sum;
+        last_a[k] = ha;
+        last_b[k] = hb;
+        last_d[k] = db;
+        last_w = w;
+        if (k == 4) {
+          last_t4 = t;
+          sum_to_d4 = sum;
+        }
+      }
+      r11 += 4;
+      ++row;
+      rows_ran = true;
+    } while (row < int32_t(int16_t(h::Ld16(base, obj + 36))));
+  }
+  if (rows_ran) {  // the frame as the last row leaves it
+    for (uint32_t k = 0; k < 6; ++k) {
+      const h::Slots& z = h::kSlots[k];
+      if (!h::Word(base, s, fr + z.a_word, last_a[k]) || !h::Word(base, s, fr + z.b_word, last_b[k]) ||
+          !h::UnpackBlock(base, s, fr + z.a_src, fr + z.a_dst) || !h::UnpackBlock(base, s, fr + z.b_src, fr + z.b_dst) ||
+          !h::Word(base, s, fr + z.d_word, last_d[k]) || !h::PackBlock(base, s, fr + z.d_src, fr + z.d_dst))
+        [[unlikely]] return true;
+    }
+  }
+  // The registers the last row leaves (the element code's: element 5's lwz r4,24(r1) before the epilogue packs block 16
+  // again; addi r6,r1,48; the float registers of elements 4 and 5, each a single value widened to double).
+  if (rows_ran) {
+    ctx.r4.u64 = h::Ld32(base, fr + 24);
+    ctx.r6.u64 = fr + 48u;
+    ctx.f1.f64 = double(h::F(h::Unpack(last_a[5])));
+    ctx.f2.f64 = double(h::F(h::Unpack(last_b[5])));
+    ctx.f3.f64 = double(sum_to_d4);
+    ctx.f4.f64 = double(last_w);
+    ctx.f5.f64 = double(__builtin_fabsf(h::F(last_d[4])));
+    ctx.f6.f64 = double(h::F(last_d[4]));
+    ctx.f7.f64 = double(last_t4);
+    ctx.f8.f64 = double(h::F(h::Unpack(last_a[4])));
+    ctx.f9.f64 = double(h::F(h::Unpack(last_b[4])));
+    ctx.f10.f64 = double(last_w);
+  }
+  // The epilogue: the sum packed through block 16, its half as an integer, the flag.
+  if (!h::Word(base, s, fr + 20, h::U(sum)) || !h::PackBlock(base, s, fr + 16, fr + 16)) [[unlikely]] return true;
+  const uint32_t w24 = h::Ld32(base, fr + 24);
+  const uint64_t half = w24 & 0xFFFFu;
+  if (!s.Note(fr + 96, 8)) [[unlikely]] return true;
+  ::banjo::hot::Card(base, fr + 96, 8);
+  h::Put64(base, fr + 96, half);
+  const double f12 = double(int64_t(half));
+  const double f11 = double(float(f12));  // exact: an integer below 65536
+  const double limit = double(h::F(h::Ld32(base, 0x82000EC8u)));
+  const bool flag = !(f11 < limit);
+  if (flag) {
+    if (!s.Note(obj + 144, 2)) [[unlikely]] return true;
+    ::banjo::hot::Card(base, obj + 144, 2);
+    h::Put16(base, obj + 144, 64);
+  }
+  ctx.r3.u64 = 0;
+  ctx.r5.u64 = half;
+  ctx.r7.u64 = w24;
+  ctx.r8.u64 = 0xFFFFFFFF82000000ull;  // lis r8,-32256
+  ctx.r10.u64 = obj;                   // mr r10,r3
+  ctx.r12.u64 = ctx.lr;                // mflr r12
+  ctx.r9.u64 = fr + 16u;
+  ctx.r11.u64 = flag ? 64u : fr + 16u;  // li r11,64 before the flag's sth
+  ctx.f0.f64 = limit;
+  ctx.f11.f64 = f11;
+  ctx.f12.f64 = f12;
+  ctx.f13.u64 = half;
+  return true;
+}
+}  // namespace n_823A5140
+
+// sub_8269CC20: the C runtime's memmove (Bangai-O HD's sub_82424250 instruction for instruction: `cmpw r3,r4;
+// beqlr; bge` to its own backward copy, else `b 0x826A1E70`, this game's memcpy with the same r1). Equal returns at
+// once; signed dst < src is the memcpy native (its declines run the generated copy, which tail-calls memcpy as the
+// original does); dst > src is DECLINED (the backward copy's own order runs).
+namespace n_8269CC20 {
+template <class S>
+[[gnu::always_inline]] inline bool Native(PPCContext& __restrict ctx, uint8_t* base, S& s) {
+  if (!On(kMemcpy)) [[unlikely]] return false;
+  const int32_t dst = ctx.r3.s32, src = ctx.r4.s32;
+  if (dst == src) return true;
+  if (dst > src) return false;
+  return n_82C111C0::Native(ctx, base, s);
+}
+}  // namespace n_8269CC20
+
 // sub_827595D0 - the identity matrix: r3 = 16 words, 1.0 on the diagonal and 0.0 elsewhere, from the image's constants
 // (0x82000B38 / 0x82000B34, the translation builder's). f13 = 1.0 at its end (f0 and r11 are locals of the generated
 // function since 2026-10-30 evening); no flush-mode switch in the processed original. Declined: a destination over the two constants.

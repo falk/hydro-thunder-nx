@@ -1,0 +1,3 @@
+# Keep the Docker build context small and free of game files or build outputs
+*
+!app/thirdparty/uam/**

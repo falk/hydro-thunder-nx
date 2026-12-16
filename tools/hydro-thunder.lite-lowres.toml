@@ -1,0 +1,25 @@
+# Hydro Thunder Hurricane — Switch Lite test config (720p handheld OC / 1080p docked)
+license_mask = 1
+msaa_level = 1
+frame_cap = "Off"
+banjo_show_fps = true
+banjo_gpu_boost = true
+banjo_renut_render_height_docked = 1080
+banjo_renut_display_height_docked = 1080
+log_level = "info"
+log_file_writer = false
+log_network = "10.0.0.83:9999"
+banjo_stall_watch_seconds = 3
+input_script = "25:START,30:A@3r,35:A@3r,40:A@3r,45:A@3r,50:A@3r,55:A@3r,60:A@3r,65:A@3r,70:RT@230,75:A@3r,80:A@3r,85:A@3r,90:A@3r,95:A@3r,100:A@3r,105:A@3r,110:A@3r"
+# profiling run: GPU time by pass/shader every 10 s, CPU sampling profiler
+renut_gpu_profile = 10.0
+banjo_renut_diag_gpu_shaders = true
+banjo_cpu_profiler = true
+banjo_slow_frame_profile_ms = 40
+sasrt_gpu_diag_profile_vs = true
+# lower 3D resolution test: the game final composite (1024x576 -> 1280x720 scale-up), 3D at 540 lines, bilinear, no AA
+banjo_renut_smaa_after_ps = "80B4210AC4A9FC13"
+banjo_renut_render_height_handheld = 540
+banjo_renut_upscale_filter = 0
+renut_aa_handheld = "Off"
+prototype_report_seconds = 10

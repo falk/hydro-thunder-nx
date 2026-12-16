@@ -430,7 +430,7 @@ public:
 
   // Guest D3DDevice_Swap: scan out 'image' (nullptr = no guest image this
   // frame) plus the overlay, submit and present.
-  static void Present(const PresentImage *image);
+  static void Present(const PresentImage *image, uint64_t swap = 0);
   // banjo-nx (2026-10-20, banjo_renut_game_gamma): the device's corrected gamma ramp at a Swap (768 big-endian words,
   // red, green, blue: the 10-bit entry << 6, d3d/hooks/device.cpp StoreGamma); the present applies it when the key is
   // on. Any thread.

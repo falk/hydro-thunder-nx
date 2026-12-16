@@ -1,0 +1,18 @@
+# Hydro Thunder Hurricane — Switch Lite test config (720p handheld OC / 1080p docked)
+license_mask = 1
+msaa_level = 1
+frame_cap = "Off"
+banjo_show_fps = true
+banjo_gpu_boost = true
+banjo_renut_render_height_handheld = 720
+banjo_renut_render_height_docked = 1080
+banjo_renut_display_height_docked = 1080
+log_level = "info"
+log_file_writer = false
+log_network = "10.0.0.83:9999"
+banjo_stall_watch_seconds = 3
+input_script = "25:START,30:A@3r,35:A@3r,40:A@3r,45:A@3r,50:A@3r,55:A@3r,60:A@3r,65:A@3r,70:RT@230,75:A@3r,80:A@3r,85:A@3r,90:A@3r,95:A@3r,100:A@3r,105:A@3r,110:A@3r,120:LB@3r,122:RB@3r,124:LB@3r,126:RB@3r,128:LB@3r,130:RB@3r,132:LB@3r,134:RB@3r,136:LB@3r,138:RB@3r,140:LB@3r,142:RB@3r,144:LB@3r,146:RB@3r,148:LB@3r,150:RB@3r,152:LB@3r,154:RB@3r,156:LB@3r,158:RB@3r,160:LB@3r,162:RB@3r,164:LB@3r,166:RB@3r,168:LB@3r,170:RB@3r,172:LB@3r,174:RB@3r,176:LB@3r,178:RB@3r,180:LB@3r,182:RB@3r,184:LB@3r,186:RB@3r,188:LB@3r,190:RB@3r,192:LB@3r,194:RB@3r,196:LB@3r,198:RB@3r,200:LB@3r,202:RB@3r,204:LB@3r,206:RB@3r,208:LB@3r,210:RB@3r,212:LB@3r,214:RB@3r,216:LB@3r,218:RB@3r,220:LB@3r,222:RB@3r,224:LB@3r,226:RB@3r,228:LB@3r,230:RB@3r,232:LB@3r,234:RB@3r,236:LB@3r,238:RB@3r,240:LB@3r,242:RB@3r,244:LB@3r,246:RB@3r,248:LB@3r,250:RB@3r,252:LB@3r,254:RB@3r,256:LB@3r,258:RB@3r,260:LB@3r,262:RB@3r,264:LB@3r,266:RB@3r,268:LB@3r,270:RB@3r,272:LB@3r,274:RB@3r,276:LB@3r,278:RB@3r,280:LB@3r,282:RB@3r,284:LB@3r,286:RB@3r,288:LB@3r,290:RB@3r,292:LB@3r,294:RB@3r,296:LB@3r,298:RB@3r"
+street12_present_two_refreshes = true
+# The renderer's report every 60 s instead of 10 (it is built on the game thread and hitched every 10 s): the
+# frame pacing line then covers 60-s windows of the race with one report hitch each.
+prototype_report_seconds = 60

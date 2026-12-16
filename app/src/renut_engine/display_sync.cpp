@@ -198,6 +198,10 @@ struct Sum {
 Sum g_present_display, g_input_display, g_release_display;
 uint64_t g_refreshes = 0, g_superseded = 0, g_misses = 0, g_misses_total = 0, g_phase_ups = 0;
 uint64_t g_refreshes_with_image = 0;
+// Count observed refreshes between fence-ready images. Keep the previous image
+// across report boundaries so a long gap spanning two windows is counted once.
+uint64_t g_previous_image_refresh = 0;
+uint64_t g_image_gaps[4] = {};  // 1, 2, 3, 4+ refreshes
 // Diagnostics (2026-10-19, emulator runs 65 and 67 stalled with the display's refresh followed): the slowest fence test
 // and the longest release wait asked for since the last report.
 std::atomic<uint64_t> g_fence_test_max_ns{0}, g_release_wait_max_ns{0}, g_release_clamped{0};
@@ -383,6 +387,10 @@ void AtRefresh(uint64_t now, uint64_t period) {
   if (newest < 0)
     return;  // dropped meanwhile (eight presents without a refresh)
   ++g_refreshes_with_image;
+  const uint64_t refresh = g_refresh_count.load(std::memory_order_relaxed);
+  if (refresh > g_previous_image_refresh && g_previous_image_refresh)
+    ++g_image_gaps[std::min<uint64_t>(refresh - g_previous_image_refresh, 4) - 1];
+  g_previous_image_refresh = refresh;
   // renut-ultimate (2026-11-20, port 196): S4ep1-nx's of 2026-11-15 (github.com/FurryLilManChild/S4ep1-nx, GPL-3.0).
   // The FPS counter counts what the player sees: refreshes that showed a new image. The overlay's only other counter
   // ("Tick", renut_engine/FPS.cpp) is N&B's appMainTickPreDraw hook, built for no other game, so it showed nothing.
@@ -639,17 +647,11 @@ uint64_t NextRelease(uint64_t now, uint64_t previous, uint64_t frame_ns, bool *a
   return release;
 }
 
-// Port 697 (Street12-NX v0.91.0, 2026-11-30, the 30 fps release; GPL-3.0): see HoldPresentForCadence (display_sync.h). At a 30 cap the console
-// showed most images at the refresh after their frame's release (light scenes: game, render thread and GPU within 16 ms)
-// and some at the second (a spike): each of those a visible judder (one image held three refreshes, the next one), 0-6
-// a 10 s window docked at 1785 MHz (out/console/F30a, F30b; swap interval 2 the same). Holding every present until the
-// frame's last refresh shows each image two refreshes after its frame began: the same cadence as the game's frames.
+// Adapted from Street12-NX v0.91.0 (port 697, GPL-3.0). Hydro's GPU often needs more
+// than two refreshes from release. Keep submission early and pace the swap chain instead.
 REXCVAR_DEFINE_BOOL(street12_present_two_refreshes, false, "Street12/Pacing",
-                    "With a numeric frame_cap of two refreshes or more (30 at 60 Hz): each image is presented no sooner "
-                    "than half a refresh before its frame's last refresh, so all are shown the same number of refreshes "
-                    "after their frame began (even 33.3 ms steps). false: an image goes to the display as soon as it is "
-                    "drawn. Off in the base (it holds the render thread up to a frame: for a game fixed at a cap of two "
-                    "refreshes); a port with a 30 fps release turns it on")
+                    "At 30 fps on 60 Hz, queue each image just after its second refresh for display on the third. "
+                    "Slower grid caps queue half a refresh before the end of their frame. Disable for immediate queuing.")
     .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 std::atomic<uint64_t> g_cadence_holds{0}, g_cadence_hold_ns{0}, g_cadence_late{0};
 
@@ -670,14 +672,17 @@ void HoldPresentForCadence(uint64_t swap) {
     std::lock_guard lock(g_mutex);
     const Release &r = g_releases[swap % kReleases];
     if (r.swap == swap && r.anchor)
-      start = r.at;
+      start = refreshes == 2 ? r.anchor : r.at;
   }
   if (!start)
     return;
-  const uint64_t target = start + refreshes * period - period / 2;
+  // At 30 fps the GPU frequently finishes on either side of the second vblank.
+  // Submit immediately, then queue the image just after that boundary for the third.
+  const uint64_t deadline = start + (refreshes == 2 ? 3 : refreshes) * period;
+  const uint64_t target = refreshes == 2 ? start + 2 * period + 1'000'000 : deadline - period / 2;
   uint64_t now = NowNs();
   if (now >= target) {
-    if (now > start + refreshes * period)
+    if (now > deadline)
       g_cadence_late.fetch_add(1, std::memory_order_relaxed);
     return;
   }
@@ -707,7 +712,7 @@ std::string CadenceReport() {
   const uint64_t late = g_cadence_late.exchange(0, std::memory_order_relaxed);
   if (!holds && !late)
     return {};  // port 697: nothing to say (the key is off, or the cap is not two refreshes)
-  return fmt::format("presents held for the cadence {} (mean {:.1f} ms), {} past the frame's last refresh (street12_present_two_refreshes)",
+  return fmt::format("presents held for the cadence {} (mean {:.1f} ms), {} past the intended display refresh (street12_present_two_refreshes)",
                      holds, holds ? double(ns) / double(holds) / 1e6 : 0.0, late);
 }
 
@@ -769,6 +774,10 @@ std::string Report() {
   line += fmt::format("; frames not held past their time for the grid (banjo_display_sync_no_late_snap) {} since the start",
                       LateSnapsAvoided());
   g_present_display = g_input_display = g_release_display = Sum{};
+  line += fmt::format("; refreshes between ready images (1 / 2 / 3 / 4+) {} / {} / {} / {}",
+                      g_image_gaps[0], g_image_gaps[1], g_image_gaps[2], g_image_gaps[3]);
+  for (auto& count : g_image_gaps)
+    count = 0;
   g_refreshes = g_refreshes_with_image = g_superseded = g_misses = g_phase_ups = 0;
   // sa2-nx (2026-10-28): with double buffering, the queue drain's counts (pacman_renut_queue_drain).
   static const bool drain_on = QueueDrainOn();

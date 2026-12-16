@@ -84,6 +84,10 @@ REXCVAR_DECLARE(int32_t, banjo_background_compile_core);
 // Port 681 (prototype-nx, 2026-12-09, the renderer's report on the game thread: 3.1 ms on average, 15 ms at worst):
 // the seconds between the renderer's reports in the log; 10: as before.
 // Port 744 (prototype-nx r111, 2026-12-10): 0, no report at all, nor the per-draw counts only it reads.
+REXCVAR_DEFINE_BOOL(renut_report_pacing_only, false, "Banjo/Renut",
+                    "hydro-thunder-nx: the renderer's periodic report is only its frame-pacing lines, at warning level "
+                    "(measure pacing with log_level \"warn\" and nothing else logged or built)")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
 REXCVAR_DEFINE_INT32(prototype_report_seconds, 10, "Banjo/Renut",
                      "Ports 681 and 744 (prototype-nx): seconds between the renderer's reports in the log (the [renut] "
                      "N s lines and the ones with them; built on the game thread), 10 at least. 10: as before; 0: none, "
@@ -1864,6 +1868,16 @@ void StatsGameFrame() {
                              std::memory_order_relaxed);
     }
   } report_clock;
+  // hydro-thunder-nx (2026-12-14, Crimson Skies' "Report" level): only the frame-pacing lines, at warning level, so a
+  // run with log_level "warn" measures pacing without the full report (~95 ms on the game thread) or info logging.
+  static const bool pacing_only = REXCVAR_GET(renut_report_pacing_only);
+  if (pacing_only) {
+    REXLOG_WARN("[renut] {}", renut::frame_stats::PacingReport());
+    if (const std::string display = banjo::display_sync::Report(); !display.empty())
+      REXLOG_WARN("[display] {}", display);
+    g_stats.last_report = now;
+    return;
+  }
   if (const uint64_t us = g_last_report_us.load(std::memory_order_relaxed))
     REXLOG_INFO("[renut] the last 10 s report took {:.2f} ms on the game thread (blur-nx audit #31)", double(us) / 1000.0);
   BanjoTlbTestTick();

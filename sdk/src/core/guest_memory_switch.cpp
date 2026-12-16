@@ -130,11 +130,62 @@ State& S() {
     return s;
 }
 
-// banjo-nx (2026-10-17): hbloader passes the process handle; an emulator (Ryujinx) runs NROs without a loader, so
-// there is none, and the current-process pseudo-handle stands in for it.
+// hbloader passes the process handle; a loader that does not (Ryujinx/Ryubing running the NRO directly) leaves it
+// invalid, and svcMapProcessCodeMemory refuses CUR_PROCESS_HANDLE. Send CUR_PROCESS_HANDLE over a session to ourselves
+// so Horizon turns it into a real handle (from blacklist-nx).
+Handle g_self_handle = INVALID_HANDLE;
+
+void SelfHandleReceiver(void* arg) {
+  svcOutputDebugString("[ht] rx start", 13);
+  Handle server = static_cast<Handle>(reinterpret_cast<uintptr_t>(arg));
+  void* tls = armGetTls();
+  hipcMakeRequestInline(tls);
+  s32 index = 0;
+  Result rc = svcReplyAndReceive(&index, &server, 1, INVALID_HANDLE, UINT64_MAX);
+  svcOutputDebugString(R_SUCCEEDED(rc) ? "[ht] rx got" : "[ht] rx err", 11);
+  if (R_SUCCEEDED(rc)) {
+    const HipcParsedRequest r = hipcParseRequest(tls);
+    if (r.meta.num_copy_handles == 1) g_self_handle = r.data.copy_handles[0];
+    hipcMakeRequestInline(tls);
+    svcReplyAndReceive(&index, &server, 0, server, 0);
+  }
+  svcCloseHandle(server);
+  svcOutputDebugString("[ht] rx done", 12);
+}
+
+Handle FetchSelfHandle() {
+  svcOutputDebugString("[ht] FetchSelfHandle enter", 26);
+  Handle server = INVALID_HANDLE, client = INVALID_HANDLE;
+  if (R_FAILED(svcCreateSession(&server, &client, 0, 0))) {
+    svcOutputDebugString("[ht] createSession fail", 23);
+    return CUR_PROCESS_HANDLE;
+  }
+  Thread t;
+  if (R_FAILED(threadCreate(&t, SelfHandleReceiver, reinterpret_cast<void*>(uintptr_t(server)), nullptr, 0x10000,
+                            0x2B, 1))) {
+    svcOutputDebugString("[ht] threadCreate fail", 22);
+    svcCloseHandle(server);
+    svcCloseHandle(client);
+    return CUR_PROCESS_HANDLE;
+  }
+  threadStart(&t);
+  svcOutputDebugString("[ht] sending", 12);
+  hipcMakeRequestInline(armGetTls(), .num_copy_handles = 1).copy_handles[0] = CUR_PROCESS_HANDLE;
+  svcSendSyncRequest(client);
+  svcOutputDebugString("[ht] sent", 9);
+  svcCloseHandle(client);
+  threadWaitForExit(&t);
+  threadClose(&t);
+  svcOutputDebugString(g_self_handle != INVALID_HANDLE ? "[ht] FetchSelfHandle OK" : "[ht] FetchSelfHandle FAIL", 23);
+  return g_self_handle != INVALID_HANDLE ? g_self_handle : CUR_PROCESS_HANDLE;
+}
+
 Handle Proc() {
-  const Handle h = envGetOwnProcessHandle();
-  return h != INVALID_HANDLE ? h : CUR_PROCESS_HANDLE;
+  static const Handle h = [] {
+    const Handle own = envGetOwnProcessHandle();
+    return own != INVALID_HANDLE ? own : FetchSelfHandle();
+  }();
+  return h;
 }
 
 /*
@@ -630,12 +681,13 @@ bool RexGmCommit(size_t offset, size_t length, RexGmAccess access) {
          * process being torn down may still hold them. So a moment later, up to 5 s, before this counts as a failure.
          */
         constexpr Result kOutOfBlocks = 0xCE01;
+        const Handle proc = Proc();  // resolve before virtmemLock() (FetchSelfHandle calls threadCreate)
         void* shadow = nullptr;
         Result rc = 0;
         for (int attempt = 0;; ++attempt) {
             virtmemLock();
             shadow = virtmemFindCodeMemory(sz, align);
-            rc = shadow ? svcMapProcessCodeMemory(Proc(), reinterpret_cast<u64>(shadow),
+            rc = shadow ? svcMapProcessCodeMemory(proc, reinterpret_cast<u64>(shadow),
                                                   reinterpret_cast<u64>(backing), sz)
                         : 0;
             virtmemUnlock();

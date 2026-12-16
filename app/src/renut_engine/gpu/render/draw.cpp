@@ -15427,7 +15427,7 @@ VertexDeclarationRecord &NoDeclaration() {
 // Its D3DVERTEXELEMENT9s (12 bytes each, ended by D3DDECL_END) are at +52 of the declaration, inside the device
 // snapshot, so a draw reads them from its own snapshot; at most 15 before the device's next field (+0x3088). One record
 // per distinct element list; each new list is logged once with its elements, to check the layout.
-constexpr u32 kDeviceDeclarationOffset = 0x2F98;
+constexpr u32 kDeviceDeclarationOffset = 0x3050;
 constexpr u32 kDeclarationElementsOffset = 52;
 constexpr u32 kDeviceDeclarationMaxElements = 15;
 // culdcept-nx (2026-11-19): draw.h's field map counts these bytes as the declaration (FieldOfOffset).
@@ -26341,10 +26341,10 @@ std::string WholeBuffersReport() {
                      "dropped {:.1f} MB; ranges because: kind {}, stream source {}, stream in an export window {}, "
                      "stream dynamic {}, stream written lately {}, stream cache full {}, stream copy dropped {}, "
                      "index range {}, index in an export window {}, index dynamic {}, index written lately {}, index "
-                     "cache full {}, index copy dropped {}, no memory {}",
+                     "cache full {}, index copy dropped {}, no memory {}, stream overlap {}",
                      whole, range, 100.0 * double(whole) / double(whole + range), base_draws, merged_draws, merged_ops, fetch_fill_mb, fetch_kept, literals_resident,
                      double(g_stream_cache_bytes) / 1048576.0, made_mb, dropped_mb, w[0], w[1], w[2], w[3], w[4], w[5],
-                     w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13]) +
+                     w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[kWhyStreamOverlap]) +
          // pgr4-nx (2026-12-07, A/B 479-481): the whole ranges' card reads and the range lookups left out.
          fmt::format("; whole ranges not read again in their interval {} ({} pages; renut_whole_recheck_once, A/B 479), "
                      "in a written stream's wait {} ({} pages; {} waits begun; renut_whole_written_backoff, A/B 480); "

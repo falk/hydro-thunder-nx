@@ -553,6 +553,12 @@ def main():
     # renut-ultimate (2026-12-14, game-code idea 254): the copies' calls of tiny functions as those functions' own text, which is
     # final by now (RENUT_TINY_CALLS=0: none).
     run(tool('tiny_calls.py'), '--gen', gen)
+    # Water loop fingerprints include the final barriers and store-card forms.
+    # Inject after all rewrites so the guard also replays the final scalar code.
+    from hydro_water.inject import specialize_copies
+    specialize_copies(gen)
+    from hydro_dsp import specialize_dsp
+    specialize_dsp(gen)
     # renut-ultimate (2026-12-14, port 772): a Direct3D function the game links whose hook the port has to bind itself. Warns, never stops.
     run(tool('unhooked_d3d_check.py'), '--gen', gen)
     # renut-ultimate (2026-12-14, game-code idea 268): vectors in stack slots addressed as the other stack accesses are.

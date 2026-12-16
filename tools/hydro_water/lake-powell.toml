@@ -1,0 +1,41 @@
+# Hydro Thunder Hurricane — Switch Lite test config (720p handheld OC / 1080p docked)
+license_mask = 1
+# Match the player preset. For a baseline use 1 and "Game".
+msaa_level = 1
+renut_anisotropic_filtering = "4x"
+
+# AMD RCAS sharpening at native resolution. Set false to disable.
+# Strength in stops from 0.0 (strongest) to 2.0 (gentlest).
+renut_rcas = true
+renut_rcas_stops = 1.0
+frame_cap = "30"
+banjo_gpu_boost = true
+banjo_renut_render_height_handheld = 720
+banjo_renut_render_height_docked = 1080
+banjo_renut_display_height_docked = 1080
+log_level = "info"
+log_file_writer = false
+# Set log_network to your listener for the guard run.
+input_script = "25:START,30:A@3r,35:A@3r,40:A@3r,45:A@3r,50:A@3r,55:A@3r,67.35:RT@100,60:A@3r,61:A@3r,62:A@3r,63:A@3r,64:A@3r,65:A@3r,73.15:LSLEFT@0.35,74.55:LSLEFT@0.18,77.4:LSRIGHT@0.32,79.1:LSRIGHT@0.34,81:LSRIGHT@0.26,84.5:LSLEFT@0.27,87.6:LSLEFT@0.28,92:LSRIGHT@0.18,96:LSLEFT@0.24,102:LSRIGHT@0.32,108:LSLEFT@0.26,114:LSRIGHT@0.28"
+street12_present_two_refreshes = true
+# The binary probe saves its measurements at 148 seconds.
+# At 30 fps on a 60 Hz panel, a steady image lasts two refreshes.
+prototype_report_seconds = 150
+# Skip the full renderer report and its game-thread hitch.
+banjo_show_fps = false
+banjo_stall_watch_seconds = 0
+banjo_renut_draw_counts = false
+switch_perf_count_calls = false
+masseffect_gpu_marks_categories = false
+renut_report_pacing_only = true
+banjo_cpu_profiler = true
+masseffect_io_summary_s = 15
+masseffect_io_window_kb = 256
+masseffect_io_ranges_mb = 64
+
+banjo_renut_dynamic_resolution_handheld = true
+renut_aa_handheld = "Off"
+four_core_mode = false
+
+# 0 scalar, 1 NEON, 2 shadow guard
+hydro_water_neon = 0

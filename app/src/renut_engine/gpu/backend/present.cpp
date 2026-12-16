@@ -37,6 +37,7 @@
 #include "renut_engine/gpu/banjo_renut_record.h"  // banjo-nx (2026-11-21, item 5): the stage's present
 #include "renut_engine/gpu/banjo_renut_tuning.h"
 #include "renut_engine/gpu/backend/render_thread.h"
+#include "renut_engine/display_sync.h"
 #include "renut_engine/gpu/backend/video.h"
 #include "renut_engine/gpu/backend/video_internal.h"
 #include "renut_engine/gpu/banjo_renut_capture.h"
@@ -401,6 +402,12 @@ void PrepareGameGammaLocked(VideoState &s) {
   }
 }
 
+REXCVAR_DEFINE_BOOL(renut_rcas, false, "Renut",
+                    "Sharpen the full-resolution game image during presentation using AMD FidelityFX RCAS.");
+REXCVAR_DEFINE_DOUBLE(renut_rcas_stops, 1.0, "Renut",
+                      "Standalone RCAS attenuation in stops. Zero is strongest, each stop halves the strength.")
+    .range(0.0, 2.0);
+
 // ssasr-nx (2026-12-01, the present work): RecordScanOut in two: what it draws (PlanScanOut: the fit, the push block, the
 // pipeline, whether through the gamma table) and the drawing (RecordPlannedScanOut), so PresentLocked can make the table's
 // scan-out with the compute engine instead (ComputeScanOutLocked) under the same conditions.
@@ -445,6 +452,22 @@ ScanOutPlan PlanScanOut(VideoState &s, const PresentImage &image, uint32_t out_w
   if (push.param1 != 0.0f && g_gamma.identity && sasrt::gpu_round::On(sasrt::gpu_round::kIdentityRamp)) {
     push.param1 = std::bit_cast<float>(1u);
     sasrt::gpu_round::Count(sasrt::gpu_round::kIdentityRamp);
+  }
+  // Native pixel loads ignore interpolated UVs. Reuse those four push constants for
+  // the source bounds and RCAS settings, leaving both gamma parameters intact.
+  // The distinct sampler sentinel also keeps the unsharpened LUT shortcut off.
+  if (push.sampler_index == UINT32_MAX && image.gamma <= 0.0f && REXCVAR_GET(renut_rcas) &&
+      banjo::renut_gpu::UpscaleFilter() != 2) {
+    push.sampler_index = UINT32_MAX - 1;
+    push.scale[0] = float(src_w - 1);
+    push.scale[1] = float(src_h - 1);
+    push.translate[0] = float(std::exp2(-REXCVAR_GET(renut_rcas_stops)));
+    push.translate[1] = banjo::renut_gpu::FsrFlat();
+    static bool logged = false;
+    if (!logged) {
+      REXLOG_INFO("[renut] standalone RCAS at {}x{}, strength {:.3f}", src_w, src_h, push.translate[0]);
+      logged = true;
+    }
   }
   // vivapinata-nx (2026-11-12, vivapinata_present_lut): the ramp texture's lookups (param1 its slot, not 0 or the identity's
   // 1) of an 8-bit frame loaded at one to one with no pow: the table made from the same ramp version instead.
@@ -895,6 +918,7 @@ bool DiagTextureImageLocked(PresentImage &out) {
 // queue at once (it comes a whole frame of recording later: no wait in practice).
 struct StagePresentArgs {
   plume::RenderSwapChain *swap_chain;
+  uint64_t swap;
   uint32_t image_index, pad;
   plume::RenderCommandSemaphore *wait;
   std::atomic<bool> *resize_requested;
@@ -934,13 +958,14 @@ struct LsfgTarget {
 };
 LsfgTarget g_lsfg_target;
 struct StageLsfgArgs {
+  uint64_t ordinal;
   plume::Deko3DSwapChain *swap_chain;
   const DkImage *image;
   plume::RenderCommandFence *fence;
 };
 void StageLsfgCall(const void *a);
 
-void PresentGeneratedLocked(VideoState &s, const PresentImage &image) {
+void PresentGeneratedLocked(VideoState &s, const PresentImage &image, uint64_t ordinal) {
   banjo::renut_gpu::record::WaitStageCall(g_last_present_call);  // the stage's last present or hand-over made
   g_last_present_call = 0;
   const uint32_t out_w = s.swap_chain->getWidth(), out_h = s.swap_chain->getHeight();
@@ -989,7 +1014,7 @@ void PresentGeneratedLocked(VideoState &s, const PresentImage &image) {
   auto *swap = static_cast<plume::Deko3DSwapChain *>(s.swap_chain.get());
   const DkImage *dk_image = &static_cast<plume::Deko3DTexture *>(t.texture.get())->image;
   if (detail::SubmitWasStaged(submitted)) {
-    StageLsfgArgs args{swap, dk_image, s.fences[submitted].get()};
+    StageLsfgArgs args{ordinal, swap, dk_image, s.fences[submitted].get()};
     g_last_present_call = banjo::renut_gpu::record::StageCall(&StageLsfgCall, &args, sizeof(args));
     banjo::renut_gpu::record::Hand();
     g_present_staged = true;
@@ -1000,7 +1025,7 @@ void PresentGeneratedLocked(VideoState &s, const PresentImage &image) {
 #endif
 
 // Records the back-buffer pass and presents. Caller holds s.mutex.
-void PresentLocked(VideoState &s, const PresentImage *image) {
+void PresentLocked(VideoState &s, const PresentImage *image, uint64_t swap = 0) {
   g_present_staged = false;
   // Logs, once, why the GPU stopped if an earlier submission faulted.
   ReportDeviceLost(s.device.get());
@@ -1032,7 +1057,7 @@ void PresentLocked(VideoState &s, const PresentImage *image) {
   {
     const bool has_image = image && image->texture && image->descriptor != kInvalidDescriptor;
     if (has_image && IsDeko3D() && lsfg_present::Planned(false, s.swap_chain->getTextureCount())) {
-      PresentGeneratedLocked(s, *image);
+      PresentGeneratedLocked(s, *image, swap);
       return;
     }
     if (lsfg_present::Active()) {
@@ -1138,7 +1163,7 @@ void PresentLocked(VideoState &s, const PresentImage *image) {
   const uint32_t submitted = (s.frame + kFramesInFlight - 1) % kFramesInFlight;
   if (detail::SubmitWasStaged(submitted)) {
     // banjo-nx (2026-11-21, item 5): the stage presents after its submit; the render thread goes on.
-    StagePresentArgs args{s.swap_chain.get(), image_index, 0, present_semaphore, &s.resize_requested,
+    StagePresentArgs args{s.swap_chain.get(), swap, image_index, 0, present_semaphore, &s.resize_requested,
                           s.fences[submitted].get()};
     g_last_present_call = banjo::renut_gpu::record::StageCall(&StagePresentCall, &args, sizeof(args));
     banjo::renut_gpu::record::Hand();
@@ -1150,6 +1175,8 @@ void PresentLocked(VideoState &s, const PresentImage *image) {
   {
     // With vsync the present can hold until the display takes a frame.
     render_thread::WaitScope wait;
+    if (swap)
+      banjo::display_sync::HoldPresentForCadence(swap);
     presented = s.swap_chain->present(image_index, waits, 1);
   }
   if (!presented)
@@ -1307,6 +1334,8 @@ void StageLsfgCall(const void *a) {
   std::memcpy(&args, a, sizeof(args));
   lsfg_present::SubmitFrame(args.swap_chain, *args.image);
   NotePresentFence(args.fence);
+  if (args.ordinal)
+    banjo::display_sync::NotePresented(args.ordinal);
 }
 #endif
 
@@ -1315,9 +1344,13 @@ void StagePresentCall(const void *a) {
   StagePresentArgs args;
   std::memcpy(&args, a, sizeof(args));
   plume::RenderCommandSemaphore *waits[] = {args.wait};
+  if (args.swap)
+    banjo::display_sync::HoldPresentForCadence(args.swap);
   if (!args.swap_chain->present(args.image_index, waits, 1))
     args.resize_requested->store(true, std::memory_order_release);
   NotePresentFence(args.fence);
+  if (args.swap)
+    banjo::display_sync::NotePresented(args.swap);
 }
 } // namespace
 
@@ -1392,20 +1425,23 @@ void Video::NoteGameGamma(const uint8_t *ramp, bool piecewise) {
   }
 }
 
-void Video::Present(const PresentImage *image) {
+void Video::Present(const PresentImage *image, uint64_t swap) {
   auto &s = State();
   if (s.shutting_down.load(std::memory_order_acquire))
     return;
   std::lock_guard lock(s.mutex);
   if (!s.host_ready || s.shutting_down.load(std::memory_order_acquire))
     return;
-  PresentLocked(s, image);
+  PresentLocked(s, image, swap);
   s.last_guest_present_ms.store(NowMs(), std::memory_order_release);
   detail::LatencyTrimLocked(s);  // banjo-nx (2026-10-20, input latency, banjo_deko3d_latency_trim)
   // The frame just submitted: the slot before the one SubmitAndAdvance moved to. (The stage's present records it
   // after its submit: banjo-nx 2026-11-21, item 5.)
-  if (!g_present_staged && !g_keyboard_presentation_paused)  // port 717: no present, no present fence
+  if (!g_present_staged && !g_keyboard_presentation_paused) {  // port 717: no present, no present fence
     NotePresentFence(s.fences[(s.frame + kFramesInFlight - 1) % kFramesInFlight].get());
+    if (swap)
+      banjo::display_sync::NotePresented(swap);
+  }
 }
 
 void Video::PresentOverlayOnly() {

@@ -133,6 +133,63 @@ static constexpr auto kTrailFans = [] {
 #endif
 #include "hot/banjo_hot_all.h"  // app/generated/hot: the copies (tools/localize_native.py)
 
+#if defined(__SWITCH__) && defined(__aarch64__)
+REXCVAR_DEFINE_INT32(hydro_dsp_neon, 0, "Hydro/Diagnostics",
+                     "Six-channel mixer (0 original, 1 NEON, 2 compare guest PCM stores)")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+
+namespace hydro::dsp {
+int Mode() {
+  static const int mode = REXCVAR_GET(hydro_dsp_neon);
+  return mode == 1 || mode == 2 ? mode : 0;
+}
+
+void Record(unsigned loop, unsigned blocks, unsigned errors) {
+  struct Stats {
+    std::atomic<unsigned> calls{0}, differences{0};
+    std::atomic<uint64_t> checked{0};
+  };
+  static Stats counters[2];
+  auto& stats = counters[loop == 0x823D2EBC ? 0 : 1];
+  auto total = stats.checked.fetch_add(blocks) + blocks;
+  auto previous = stats.differences.fetch_add(errors);
+  auto calls = ++stats.calls;
+  if ((errors && !previous) || !(calls & (calls - 1))) {
+    REXLOG_WARN("[dsp] {:08X} calls={} blocks={} differences={}",
+                loop, calls, total, previous + errors);
+  }
+}
+}  // namespace hydro::dsp
+
+REXCVAR_DEFINE_INT32(hydro_water_neon, 0, "Hydro/Diagnostics",
+                     "Water kernels (0 scalar, 1 NEON, 2 compare NEON against scalar stores)")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+
+namespace hydro::water {
+int Mode() {
+  static const int mode = REXCVAR_GET(hydro_water_neon);
+  return mode == 1 || mode == 2 ? mode : 0;
+}
+
+void Record(unsigned root, unsigned stage, unsigned checked, unsigned failed) {
+  struct Stats {
+    std::atomic<unsigned> calls{0}, errors{0};
+    std::atomic<uint64_t> batches{0};
+  };
+  static Stats counters[5];
+  auto& stats = counters[stage == 0x8218A85C ? 0 : stage == 0x821D327C ? 1 :
+                         stage == 0x821D32D4 ? 2 : root == 0x8218A6C0 ? 3 : 4];
+  auto total = stats.batches.fetch_add(checked) + checked;
+  auto errors = stats.errors.fetch_add(failed);
+  auto calls = ++stats.calls;
+  if ((failed && !errors) || !(calls & (calls - 1)) || !(calls % 512)) {
+    REXLOG_WARN("[water] {:08X}/{:08X} calls={} batches={} differences={}",
+                root, stage, calls, total, errors + failed);
+  }
+}
+}  // namespace hydro::water
+#endif
+
 REXCVAR_DECLARE(bool, banjo_cpu_verify);
 // sasrt-nx (2026-11-11, port 74; its idea 35): the copies with atomics (port 70) and every copy that reaches a call
 // outside itself stop the guard's logged forms there: such a call was "not comparable". When both forms stopped, the
