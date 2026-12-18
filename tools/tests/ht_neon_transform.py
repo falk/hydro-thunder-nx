@@ -32,10 +32,14 @@ namespace banjo::hot {
 namespace detail { bool Straight(u32 a, u32 n) { return a+n<=256; } }
 constexpr int kVecSet=15;
 bool On(int) { return true; }
+#define REX_CTX_NAME ctx
 #define REX_CARD_RUN_DECL
 #define REX_FUNC_PROLOGUE()
 #define REX_RAW_ADDR(a) (base+(a))
 using simde__m128i = uint8x16_t;
+#define simde__m128i_to_neon_u8(v) (v)
+#define simde__m128i_from_neon_u8(v) (v)
+#define REX_VMX_HELPERS_NEON 1
 #define simde_mm_load_si128(p) vld1q_u8((uint8_t*)(p))
 #define simde_mm_store_si128(p,x) vst1q_u8((uint8_t*)(p),x)
 #define simde_mm_load_ps vld1q_f32
@@ -101,13 +105,20 @@ def main():
     sdk = (ROOT / 'sdk/include/rex/ppc/intrinsics.h').read_text()
     table = sdk[sdk.index('inline uint8_t VectorShiftTableL[]'):].split('};', 1)[0] + '};'
     reference = guest[guest.rindex('static void o_sub_823FBD18('):].split('\n}', 1)[0] + '\n}'
+    # Exercise batch 8's real NEON helpers when the generated reference uses them.
+    pch = (ROOT / 'app/generated/renut_pch.h').read_text()
+    helpers = []
+    for macro, tag in [('REX_VPERM_LT32', '354:'), ('REX_BSWAP128_TWO', '356/357:')]:
+        if macro in reference:
+            start = pch.index('// batch 8 idea ' + tag)
+            helpers.append(pch[start:pch.index('// end of batch 8 idea ' + tag, start)])
     native = native[native.index('namespace n_823FBD18 {'):].split('}  // namespace n_823FBD18', 1)[0] + '}'
     cc = Path(os.environ.get('DEVKITA64', '/opt/devkitpro/devkitA64')) / 'bin/aarch64-none-elf-g++'
     with tempfile.TemporaryDirectory() as d:
         exe = Path(d) / 'transform'
         subprocess.run([cc, '-O3', '-std=c++20', '-ffreestanding', '-nostdlib', '-static',
                         '-fno-stack-protector', '-mcpu=cortex-a57', '-x', 'c++', '-', '-lc', '-o', exe],
-                       input='\n'.join([PRELUDE, table, reference, native, MAIN]), text=True, check=True)
+                       input='\n'.join([PRELUDE, table, *helpers, reference, native, MAIN]), text=True, check=True)
         subprocess.run(['qemu-aarch64', exe], check=True)
     print('Point transform passed 32,768 cases across all alignments, overlaps and both flush modes.')
 
