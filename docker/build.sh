@@ -54,8 +54,11 @@ open(p, "w").write(t)
         python3 tools/post_codegen.py
     fi
 
-    # 3. Extract and translate game shaders into deko3d GLSL package when missing
-    if [ ! -f app/out/renut_switch/shader_cache_switch.cpp ] || [ ! -f app/out/renut_switch/deko3d_glsl_switch.cpp ]; then
+    # Regenerate old hardware-clip packages and keep the two shader stages together.
+    clip_stamp=app/out/renut_switch/fragment-clip.stamp
+    if [ ! -f app/out/renut_switch/shader_cache_switch.cpp ] || [ ! -f app/out/renut_switch/deko3d_glsl_switch.cpp ] ||
+       [ ! -f app/out/renut_switch/deko3d_glsl.bin ] || [ ! -f "$clip_stamp" ] ||
+       [ tools/ht_fragment_clip.py -nt "$clip_stamp" ] || [ tools/deko3d_glsl_opt.py -nt "$clip_stamp" ]; then
         if [ ! -x out/apfx ]; then
             cc -O2 -I sdk/thirdparty/libmspack/libmspack/mspack \
                 tools/apfx.c sdk/thirdparty/libmspack/libmspack/mspack/lzxd.c -o out/apfx
@@ -86,8 +89,8 @@ for p in glob.glob("out/apf_unpacked/base/**/*", recursive=True):
                 -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
                 -DXENOS_RECOMP_RENUT=ON -DXENOS_RECOMP_DXIL=OFF \
                 -DDXC_BIN_PATH=/opt/ht-tools/dxc/bin/dxc
-            ninja -C out/xenos_recomp -j"$JOBS" XenosRecomp
         fi
+        ninja -C out/xenos_recomp -j"$JOBS" XenosRecomp
         mkdir -p out/deko3d_shaders/early_alpha_hlsl out/deko3d_shaders/spirv out/pc-shaders/renut_gpu
         BANJO_HLSL_DUMP_ONLY=1 out/xenos_recomp/XenosRecomp/XenosRecomp \
             out/renut_shader_dump out/pc-shaders/renut_gpu/early_alpha_pass1.cpp \
@@ -101,17 +104,18 @@ for p in glob.glob("out/apf_unpacked/base/**/*", recursive=True):
             app/thirdparty/reblue-XenosRecomp/XenosRecomp/shader_common.h
         python3 tools/renut_switch_shader_cache.py --pc out/pc-shaders
         python3 tools/deko3d_shaders.py --spirv out/deko3d_shaders/spirv --out out/deko3d_shaders --jobs "$JOBS" --no-uam
-        python3 tools/deko3d_glsl_opt.py --in out/deko3d_shaders/glsl --out out/deko3d_shaders/glsl_opt --jobs "$JOBS"
+        python3 tools/deko3d_glsl_opt.py --fragment-clip --in out/deko3d_shaders/glsl --out out/deko3d_shaders/glsl_opt --jobs "$JOBS"
         python3 tools/deko3d_shader_package.py --glsl out/deko3d_shaders/glsl_opt --out app/out/renut_switch
     fi
 
     # 4. Precompile all generic shader variants so unseen boats/effects/maps do not stall at runtime
-    if [ ! -f out/deko3d_shaders.bin ] || [ app/out/renut_switch/deko3d_glsl.bin -nt out/deko3d_shaders.bin ]; then
+    if [ ! -f "$clip_stamp" ] || [ ! -f out/deko3d_shaders.bin.idx ] || [ ! -f out/deko3d_shaders.bin ] || [ app/out/renut_switch/deko3d_glsl.bin -nt out/deko3d_shaders.bin ]; then
         python3 tools/deko3d_variant_cache.py \
             --glsl out/deko3d_shaders/glsl_opt \
             --generic --shipped-only --jobs "$JOBS" \
             --out out/deko3d_shaders.bin
         python3 tools/deko3d_cache_index.py out/deko3d_shaders.bin
+        touch "$clip_stamp"
     fi
 
     # 5. Build Switch NRO (LTO + PGO by default, or everyday with LTO=0)
@@ -128,7 +132,7 @@ for p in glob.glob("out/apf_unpacked/base/**/*", recursive=True):
     fi
 
     cmake -S app -B "$BUILD_DIR" -G Ninja \
-        -DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/Switch.cmake \
+        -DREXSDK_DIR="$PWD/sdk" -DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/Switch.cmake \
         -DCMAKE_BUILD_TYPE=Release \
         -DBANJO_DEKO3D_SPIRV_CROSS=/opt/ht-tools/spirv-cross \
         -DBANJO_DEKO3D_UAM=/opt/ht-tools/uam \
@@ -139,5 +143,6 @@ for p in glob.glob("out/apf_unpacked/base/**/*", recursive=True):
     python3 tools/fixed_ctx_check.py --objdump /opt/devkitpro/devkitA64/bin/aarch64-none-elf-objdump "$BUILD_DIR/renut"
     mkdir -p out
     cp "$BUILD_DIR/renut.nro" out/hydro-thunder-nx.nro
-    echo "Built out/hydro-thunder-nx.nro, out/deko3d_shaders.bin and out/deko3d_shaders.bin.idx"
+    cp app/out/renut_switch/deko3d_glsl.bin out/deko3d_glsl.bin
+    echo "Built out/hydro-thunder-nx.nro, out/deko3d_glsl.bin, out/deko3d_shaders.bin and out/deko3d_shaders.bin.idx"
 '

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ht_lite_run.sh NRO TOML SECONDS NAME [CACHE_DIR]
 #
-# One Hydro Thunder test run on the Switch Lite (docs/hydro-thunder-perf.md, section 4):
+# One Hydro Thunder test run on the Switch Lite (results land in out/lite/NAME/net.log):
 #   wake + hbmenu (lite.hbmenu()), Sphaira (hbmenu's first tile) by the ESP32's A,
 #   FTP (Sphaira, 10.0.0.119:5000): the SD's logs/rex/*.log and pipeline_list.bin back into out/lite/<NAME>/sd_before/,
 #   TOML up as hydro-thunder.toml, CACHE_DIR's deko3d_shaders.bin(.idx) up when given,

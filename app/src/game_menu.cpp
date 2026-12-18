@@ -564,7 +564,7 @@ std::vector<Setting> MakeSettings(const std::string& file) {
     Setting mode;
     mode.label = "Graphics Mode";
     mode.key = "__graphics_mode";
-    mode.help = "Quality: locked 30 fps, 2x MSAA, 4x AF. Performance: unlocked fps, MSAA off, 2x AF.";
+    mode.help = "Quality: locked 30 fps, MSAA off, 4x AF. Performance: unlocked fps, MSAA off, 2x AF.";
     mode.choices = {C("Quality (30 fps)", "quality", "\"quality\""),
                     C("Performance (Unlocked)", "performance", "\"performance\"")};
     mode.default_choice = 0;
@@ -1069,7 +1069,7 @@ void GameMenuDialog::Apply(Setting& s) {
   if (s.key == "__graphics_mode") {
     const bool perf = (c.raw == "performance");
     BlurSetFrameCapLive(perf ? 0 : 30);
-    rex::cvar::SetFlagByName("msaa_level", perf ? "1" : "2");
+    rex::cvar::SetFlagByName("msaa_level", "1");
     rex::cvar::SetFlagByName("renut_anisotropic_filtering", perf ? "2x" : "4x");
     rex::cvar::SetFlagByName("renut_rcas", "true");
     rex::cvar::SetFlagByName("renut_rcas_stops", "1.0");
@@ -1117,7 +1117,7 @@ void GameMenuDialog::Save() {
     if (s.key == "__graphics_mode") {
       const bool perf = (s.choices[size_t(s.value)].raw == "performance");
       edits.push_back({"frame_cap", false, perf ? "\"Off\"" : "\"30\""});
-      edits.push_back({"msaa_level", false, perf ? "1" : "2"});
+      edits.push_back({"msaa_level", false, "1"});
       edits.push_back({"renut_anisotropic_filtering", false, perf ? "\"2x\"" : "\"4x\""});
       edits.push_back({"renut_rcas", false, "true"});
       edits.push_back({"renut_rcas_stops", false, "1.0"});

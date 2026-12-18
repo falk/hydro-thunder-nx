@@ -24,13 +24,15 @@ It is built on [ReXGlue](https://github.com/rexglue/rexglue-sdk) and [renut_nx_u
 
 `docker/build.sh` precompiles all generic shader variants into `deko3d_shaders.bin` so unseen boats, effects and tracks draw immediately while specialized variants compile asynchronously in the background (`banjo_deko3d_async_variants = true`). Without `deko3d_shaders.bin`, the first visit to a track or effect will stutter while missing generic shaders compile on the Switch CPU.
 
+Water reflections use pixel shader clipping by default. When upgrading, replace the NRO and both cache files together. If the SD folder has an external `deko3d_glsl.bin`, replace it with the matching file from `out/` so it cannot override the new shaders with an older set. Set `msaa_level = 1` in existing settings and keep `rr6_user_clip_plane = true`. The two graphics presets use single-sample rendering.
+
 ### Options
 
 Press the in-game menu combo (default **A+B+X+Y+L+R**, configurable in the menu) to open the Switch options menu. Settings are saved to `sdmc:/switch/hydro-thunder-nx/hydro-thunder.toml`.
 
 | Option | Effect |
 | --- | --- |
-| **Graphics Mode** | **Quality (30 fps)** (default): locked 30 fps (`frame_cap = "30"`), 2x MSAA, 4x AF, AMD RCAS 50%. **Performance (Unlocked)**: unlocked fps (`frame_cap = "Off"`), MSAA off, 2x AF, AMD RCAS 50%. |
+| **Graphics Mode** | **Quality (30 fps)** (default): locked 30 fps (`frame_cap = "30"`), MSAA off, 4x AF, AMD RCAS 50%. **Performance (Unlocked)**: unlocked fps (`frame_cap = "Off"`), MSAA off, 2x AF, AMD RCAS 50%. |
 | **Brightness** | Live display gamma/brightness adjustment (`-5` to `+3`). |
 | **Rumble** | Toggle controller vibration. |
 | **Controls & Menu** | Xbox/Switch face-button layout, sideways Joy-Con, right-stick throttle, menu combo, color, font and opacity. |
@@ -65,6 +67,8 @@ docker/build.sh                                                              # -
 
 The first run builds the `hydro-thunder-nx-builder` image (devkitPro's devkitA64 with libnx, deko3d and switch-ffmpeg, plus host build tools), compiles host `rexglue` and `XenosRecomp`, translates `default.xex` into `app/generated/`, extracts and optimizes the game's Xenos shaders into the deko3d GLSL package, precompiles all generic DKSH shader variants (`out/deko3d_shaders.bin` + `.idx`), and builds the Switch NRO with LTO + PGO. Later runs reuse the image and only rebuild what changed.
 
+The bundled PGO counts come from a Switch Lite Asgard session. GCC uses source paths and control flow to match profile data. Check the match with `python3 tools/pgo_profile_check.py app/out/switch-lto` in the build environment. For best results, train and build in the same checkout.
+
 The image never contains the game: `default.xex` and `Base.apf` are read from your `app/assets/` folder, mounted into the container while it builds. `LTO=0 docker/build.sh` builds the faster-linking everyday NRO without LTO/PGO. `JOBS=<n>` sets the number of parallel compiles.
 
 ### Run
@@ -88,7 +92,7 @@ $DEVKITPRO/tools/bin/nxlink -s -a <switch-ip> -p hydro-thunder-nx/hydro-thunder-
 | `tools/` | Post-codegen passes, shader package/cache builders, Switch Lite runners and tests |
 | `docker/` | The Docker build environment and `docker/build.sh` |
 | `pgo-inplace/` | Switch Lite PGO profile counts (`.gcda` only, no game code or data) |
-| `docs/` | Port performance notes (`docs/hydro-thunder-perf.md`, `docs/hydro-thunder-rejected.md`) and base documentation |
+| `docs/` | Base documentation (port performance state lives in the Lite run logs under `out/lite/`) |
 
 ## Credits
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Experimental Hydro Thunder clip plane for single-sample deko3d shaders.
+"""Hydro Thunder clip plane for single-sample deko3d shaders.
 
-Run on the entire optimized GLSL directory before packaging. Rebuild both
+For a standalone audit, run on the optimized hardware-clip GLSL before packaging. Rebuild both
 deko3d_glsl.bin and the variant cache from the output. Keep rr6_user_clip_plane
 and sasrt_gpu_clip_spec enabled, and leave renut_early_depth_shaders empty.
 The pipeline check covers the supplied captures only. Recheck new tracks.

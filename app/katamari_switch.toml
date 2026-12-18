@@ -1,8 +1,8 @@
 # Hydro Thunder Hurricane for the Switch: your options. Every other setting is built into the NRO
 # (app/katamari_switch_defaults.toml). Delete this file and the game writes it again at the next start.
 
-# Edge smoothing for the scene and reflections. Use 1 for off, 2 or 4.
-msaa_level = 2
+# Single-sample rendering for pixel shader reflection clipping.
+msaa_level = 1
 
 # Minimum anisotropic filtering for mipmapped textures viewed at an angle.
 # Choose "Game", "2x", "4x", "8x" or "16x".

@@ -1,4 +1,4 @@
-"""Hydro's optional single-sample clip plane package."""
+"""Hydro's single-sample clip plane package."""
 from pathlib import Path
 import sys
 import unittest

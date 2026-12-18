@@ -5796,16 +5796,26 @@ PROCESSES = os.environ.get('DMC_GLSL_OPT_PROCESSES', '1') != '0'
 
 
 def _opt_file(item):
-    src_dir, out_dir, name, passes = item
+    src_dir, out_dir, name, passes, fragment_clip = item
     with open(os.path.join(src_dir, name), encoding='utf-8') as f:
         text = f.read()
-    out = optimise(text, passes, 'frag' if name.startswith('ps_') else 'vert', name[3:19])
+    out = _optimise_one((name, text, passes, fragment_clip))
     with open(os.path.join(out_dir, name), 'w', encoding='utf-8', newline='\n') as f:
         f.write(out)
     return 1
+
+
 def _optimise_one(item):
-    name, text, passes = item
-    return optimise(text, passes, 'frag' if name.startswith('ps_') else 'vert', name[3:19])
+    name, text, passes, fragment_clip = item
+    vertex = name.startswith('vs_')
+    out = optimise(text, passes, 'vert' if vertex else 'frag', name[3:19])
+    if fragment_clip:
+        from ht_fragment_clip import transform
+        try:
+            return transform(out, vertex)
+        except ValueError as exc:
+            raise ValueError(f'{name}: {exc}') from exc
+    return out
 
 
 def main():
@@ -5813,6 +5823,7 @@ def main():
     ap.add_argument('--in', dest='src')
     ap.add_argument('--out')
     ap.add_argument('--passes', default=DEFAULT)
+    ap.add_argument('--fragment-clip', action='store_true', help='Hydro Thunder single-sample reflection clipping')
     ap.add_argument('--list', action='store_true')
     ap.add_argument('--check', action='store_true',
                     help='compile each output with uam; a shader that fails keeps its text as it came in')
@@ -5827,7 +5838,7 @@ def main():
         import concurrent.futures
         names = [n for n in sorted(os.listdir(a.src)) if re.fullmatch(r'(vs|ps)_[0-9A-F]{16}\.glsl', n)]
         with concurrent.futures.ProcessPoolExecutor(max_workers=a.jobs) as ex:
-            done = sum(ex.map(_opt_file, ((a.src, a.out, n, a.passes) for n in names), chunksize=64))
+            done = sum(ex.map(_opt_file, ((a.src, a.out, n, a.passes, a.fragment_clip) for n in names), chunksize=64))
         if done != len(names):
             print(f'deko3d_glsl_opt: {done} of {len(names)} shaders written')
             return 1
@@ -5845,17 +5856,19 @@ def main():
     if PROCESSES and a.jobs > 1:
         import concurrent.futures
         with concurrent.futures.ProcessPoolExecutor(a.jobs) as ex:
-            for name, text in zip(names, ex.map(_optimise_one, [(n, sources[n], a.passes) for n in names], chunksize=16)):
+            for name, text in zip(names, ex.map(_optimise_one, [(n, sources[n], a.passes, a.fragment_clip) for n in names], chunksize=16)):
                 texts[name] = text
     else:
         for name in names:
-            texts[name] = _optimise_one((name, sources[name], a.passes))
+            texts[name] = _optimise_one((name, sources[name], a.passes, a.fragment_clip))
     failed = []
     if a.check:
         import concurrent.futures
         with concurrent.futures.ThreadPoolExecutor(a.jobs) as ex:
             for name, err in ex.map(check_one, texts.items()):
                 if err:
+                    if a.fragment_clip:
+                        sys.exit(f"{name}: fragment clipping requires paired shaders, uam failed: {err}")
                     failed.append(name)
                     if len(failed) <= 10:
                         print(f'  {name}: uam failed, kept as it was: {err}')

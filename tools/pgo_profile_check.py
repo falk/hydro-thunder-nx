@@ -14,6 +14,7 @@ Exit 1 when a source lost a tenth of its functions or more.
 """
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -52,7 +53,9 @@ def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
     build = os.path.abspath(sys.argv[1])
-    os.environ.setdefault('DEVKITPRO', 'C:/devkitPro')
+    devkit = os.environ.setdefault('DEVKITPRO', 'C:/devkitPro' if os.name == 'nt' else '/opt/devkitpro')
+    gcc_nm = os.path.join(devkit, 'devkitA64', 'bin', 'aarch64-none-elf-gcc-nm')
+    os.environ['LC_ALL'] = 'C'  # count() matches GCC's English diagnostics and ASCII quotes
     make = ninja(build)
     targets = subprocess.run([make, '-C', build, '-t', 'targets', 'all'], capture_output=True, text=True).stdout
     objects = re.findall(r'^(\S+\.obj): ', targets, re.M)
@@ -69,11 +72,12 @@ def main():
             sys.exit('%s is no BANJO_PGO=use build' % build)
         with tempfile.TemporaryDirectory() as work:
             os.makedirs(os.path.join(work, os.path.dirname(obj[0])), exist_ok=True)
-            r = subprocess.run(checked(command, work), cwd=work, capture_output=True, text=True)
+            cmd = checked(command, work)
+            r = subprocess.run(cmd if os.name == 'nt' else shlex.split(cmd), cwd=work, capture_output=True, text=True)
             made = os.path.isfile(os.path.join(work, obj[0]))
             functions = 0
             if made:
-                nm = subprocess.run(['C:/devkitPro/devkitA64/bin/aarch64-none-elf-gcc-nm', '--defined-only',
+                nm = subprocess.run([gcc_nm, '--defined-only',
                                      os.path.join(work, obj[0])], capture_output=True, text=True).stdout
                 functions = len(re.findall(r' [TtWw] ', nm))
         missing, changed, no_file = count(r.stdout + r.stderr)

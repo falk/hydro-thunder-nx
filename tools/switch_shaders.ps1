@@ -66,7 +66,7 @@ try {
         & $py tools\deko3d_shaders.py --spirv $spirv --out $work
     }
     if ($LASTEXITCODE -ne 0) { throw "deko3d_shaders.py failed" }
-    & $py tools\deko3d_glsl_opt.py --in (Join-Path $work "glsl") --out (Join-Path $work "glsl_opt")
+    & $py tools\deko3d_glsl_opt.py --fragment-clip --in (Join-Path $work "glsl") --out (Join-Path $work "glsl_opt")
     if ($LASTEXITCODE -ne 0) { throw "deko3d_glsl_opt.py failed" }
     if ($Original) { return }  # pgr3-nx: nothing packaged
     & $py tools\deko3d_shader_package.py --glsl (Join-Path $work "glsl_opt") --out $pkg
