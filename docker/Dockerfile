@@ -29,13 +29,23 @@ RUN git clone --depth 1 https://github.com/KhronosGroup/SPIRV-Cross.git /tmp/spi
  && cp /tmp/spirv-cross-build/spirv-cross /opt/ht-tools/spirv-cross \
  && rm -rf /tmp/spirv-cross /tmp/spirv-cross-build
 
-# Host uam (with Port 794 patches)
+# ReXGlue needs Clang >=18 and C++23, including std::expected.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends clang-19 libc++-19-dev libc++abi-19-dev \
+ && rm -rf /var/lib/apt/lists/*
+
+# Host uam must match the runtime compiler in this checkout.
 COPY app/thirdparty/uam /tmp/uam
 RUN cmake -S /tmp/uam -B /tmp/uam-build -G Ninja -DCMAKE_BUILD_TYPE=Release \
       -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
- && ninja -C /tmp/uam-build uam_tool \
+ && ninja -C /tmp/uam-build -j8 uam_tool \
  && cp /tmp/uam-build/uam /opt/ht-tools/uam \
  && rm -rf /tmp/uam /tmp/uam-build
+
+# Native ReXGlue configuration checks the Linux UI dependencies even for codegen.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends glslang-tools libx11-xcb-dev libwayland-dev libxtst-dev libxrandr-dev libxcursor-dev libxi-dev libxkbcommon-dev libxss-dev libxext-dev libxfixes-dev libxrender-dev libdecor-0-dev libegl-dev wayland-protocols \
+ && rm -rf /var/lib/apt/lists/*
 
 ENV HOME=/tmp
 ENV DEVKITPRO=/opt/devkitpro

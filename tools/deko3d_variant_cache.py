@@ -984,6 +984,8 @@ def main():
     ap.add_argument('--blend-skip', action='store_true',
                     help="keep the lists' blend skip (banjo_renut_blend_skip = true); by default it is left out")
     ap.add_argument('--jobs', type=int, default=max(1, (os.cpu_count() or 4) - 2))
+    ap.add_argument('--import-variants', action='append', default=[],
+                    help='compile the exact stage constants listed by --export-variants')
     ap.add_argument('--export-variants', default=None,
                     help="write every variant as '<vs|ps>_<HASH> <id>=<value>,...' (the constants that differ from the "
                          "shader's defaults, ids ascending): the banjo-nx installer's list. Metadata only (shader hashes "
@@ -1166,7 +1168,7 @@ def main():
         pipelines = [(h, {k: v for k, v in sp.items() if k not in ids}) for h, sp in pipelines]
         print(f'deko3d_variant_cache: --drop {a.drop}: {dropped} of {len(pipelines)} pipelines had one of them')
     # banjo-nx (2026-11-22): --runtime-log alone is enough (a small cache of a level's misses, appended to the card's).
-    if not pipelines and not a.generic and not a.runtime_log:
+    if not pipelines and not a.generic and not a.runtime_log and not a.import_variants:
         sys.exit('deko3d_variant_cache: no pipelines (--list, --variants or --runtime-log)')
 
     todo = {}
@@ -1214,6 +1216,39 @@ def main():
                 memo_new[mk] = key
                 todo.setdefault(key, (key, stage, lambda g=shader[0], d=defines: variant_text(g, d).encode('utf-8')))
                 names.setdefault(key, f'{name} {defines}')
+    # Stage metadata only. Recompute keys from this build's GLSL, never import compiled game shaders.
+    for path in a.import_variants:
+        before = len(todo)
+        absent = set()
+        with open(path, encoding='utf-8') as manifest:
+            for number, line in enumerate(manifest, 1):
+                line = line.strip()
+                if not line or line.startswith('#'):
+                    continue
+                m = re.fullmatch(r'(vs|ps)_([0-9A-F]{16})(?: ([0-9]+=[0-9]+(?:,[0-9]+=[0-9]+)*))?', line)
+                if not m:
+                    sys.exit(f'{path}:{number}: invalid variant')
+                prefix, h, pairs = m.groups()
+                shader = glsl_of(prefix, h)
+                if shader is None:
+                    absent.add((prefix, h))
+                    continue
+                spec = {}
+                for pair in pairs.split(',') if pairs else ():
+                    cid, value = map(int, pair.split('='))
+                    if cid in spec or value > 0xffffffff or cid not in dict(shader[1]):
+                        sys.exit(f'{path}:{number}: invalid or unsupported constant {pair}')
+                    spec[cid] = value
+                defines = variant_defines(shader[1], spec)
+                if (prefix, h, defines) in seen:
+                    continue
+                seen.add((prefix, h, defines))
+                key = fnv1a64(variant_text(shader[0], defines).encode('utf-8'))
+                stage = 'vert' if prefix == 'vs' else 'frag'
+                todo.setdefault(key, (key, stage, lambda g=shader[0], d=defines: variant_text(g, d).encode('utf-8')))
+                names.setdefault(key, f'{prefix}_{h}.glsl {defines}')
+        print(f'deko3d_variant_cache: {len(todo) - before} stage variants from {path}, '
+              f'{len(absent)} shaders absent from this package')
     # 2026-10-21 (banjo_deko3d_async_variants): every shader's generic variant, so no draw waits for a compile: plume
     # draws with it (the key's state constants left out: the bools, 900, 901, 903-906, 909) while the draw's own variant
     # compiles in the background.

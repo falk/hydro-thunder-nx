@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# docker/build.sh: build hydro-thunder-nx.nro and the precompiled generic DKSH shader cache
+# docker/build.sh: build hydro-thunder-nx.nro and the precompiled DKSH shader cache
 # in Docker, so only Docker and git are needed on the host.
 # Needs your own copy of Hydro Thunder Hurricane's default.xex and Base.apf in app/assets/.
+#   PGO=generate  build an instrumented training NRO (see README)
 #   LTO=0      build everyday Switch NRO (faster link, no LTO/PGO)
 #   JOBS=<n>   number of parallel compile jobs (default: nproc)
 set -euo pipefail
@@ -17,10 +18,10 @@ if [ ! -f "$REPO/app/out/renut_switch/shader_cache_switch.cpp" ] && [ ! -f "$REP
 fi
 
 IMAGE="hydro-thunder-nx-builder:latest"
-docker image inspect "$IMAGE" >/dev/null 2>&1 || docker build -t "$IMAGE" -f "$REPO/docker/Dockerfile" "$REPO"
-
+# Let Docker validate its layer cache against both the Dockerfile and the current UAM sources.
+docker build -t "$IMAGE" -f "$REPO/docker/Dockerfile" "$REPO"
 docker run --rm -u "$(id -u):$(id -g)" -v "$REPO:/work" \
-    -e LTO="${LTO:-1}" -e JOBS="${JOBS:-$(nproc)}" "$IMAGE" bash -c '
+    -e LTO="${LTO:-1}" -e JOBS="${JOBS:-$(nproc)}" -e PGO="${PGO:-use}" "$IMAGE" bash -c '
     set -euo pipefail
 
     # 0. Expose container SPIRV-Cross and uam where tools/deko3d_*.py expect them
@@ -29,19 +30,16 @@ docker run --rm -u "$(id -u):$(id -g)" -v "$REPO:/work" \
     [ -x out/deko3d_tools/uam-build/uam ] || ln -sf /opt/ht-tools/uam out/deko3d_tools/uam-build/uam
 
     # 1. Host rexglue codegen (built once into sdk/out/linux-amd64)
-    if [ ! -x sdk/out/linux-amd64/rexglue ]; then
-        cmake -S sdk -B sdk/out/build/linux-host -G Ninja -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
-        ninja -C sdk/out/build/linux-host -j"$JOBS" rexglue
-        mkdir -p sdk/out/linux-amd64
-        cp -a sdk/out/build/linux-host/out/* sdk/out/linux-amd64/ 2>/dev/null || \
-        cp -a sdk/out/build/linux-host/rexglue sdk/out/linux-amd64/
-    fi
+    cmake -S sdk -B sdk/out/build/docker-codegen -G Ninja -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_C_COMPILER=clang-19 -DCMAKE_CXX_COMPILER=clang++-19 \
+        -DCMAKE_CXX_FLAGS="-march=x86-64-v2"
+    ninja -C sdk/out/build/docker-codegen -j"$JOBS" rexglue
 
     # 2. Recompile default.xex + post-codegen passes when needed
-    if [ ! -f app/generated/renut_init.h ] || [ app/assets/default.xex -nt app/generated/renut_init.h ] || \
+    if [ ! -f app/generated/.docker-post-complete ] || [ ! -f out/renut_image.bin ] || [ ! -f app/generated/renut_init.h ] || [ app/assets/default.xex -nt app/generated/renut_init.h ] || \
        [ app/renut_config.toml -nt app/generated/renut_init.h ]; then
         mkdir -p out
+        rm -f app/generated/.docker-post-complete
         REXGLUE_DUMP_IMAGE=out/renut_image.bin sdk/out/linux-amd64/rexglue codegen app/renut_manifest.toml --ignore-stamp
         python3 -c '\''
 p = "app/generated/renut_pch.h"
@@ -51,13 +49,15 @@ t = t.replace("rex_jmp_entry_.ctx = ctx;", "rex_jmp_entry_.saved = ctx;", 1)
 t = t.replace("ctx = rex_jmp_entry_.ctx;", "ctx = rex_jmp_entry_.saved;", 1)
 open(p, "w").write(t)
 '\''
-        python3 tools/post_codegen.py
+        RENUT_POST_FRESH=1 python3 tools/post_codegen.py
+        touch app/generated/.docker-post-complete
     fi
 
     # Regenerate old hardware-clip packages and keep the two shader stages together.
     clip_stamp=app/out/renut_switch/fragment-clip.stamp
     if [ ! -f app/out/renut_switch/shader_cache_switch.cpp ] || [ ! -f app/out/renut_switch/deko3d_glsl_switch.cpp ] ||
        [ ! -f app/out/renut_switch/deko3d_glsl.bin ] || [ ! -f "$clip_stamp" ] ||
+       [ app/assets/Pack01.apf -nt "$clip_stamp" ] || [ out/shader_capture -nt "$clip_stamp" ] ||
        [ tools/ht_fragment_clip.py -nt "$clip_stamp" ] || [ tools/deko3d_glsl_opt.py -nt "$clip_stamp" ]; then
         if [ ! -x out/apfx ]; then
             cc -O2 -I sdk/thirdparty/libmspack/libmspack/mspack \
@@ -67,28 +67,28 @@ open(p, "w").write(t)
             mkdir -p out/apf_unpacked/base
             out/apfx app/assets/Base.apf out/apf_unpacked/base
         fi
-        mkdir -p out/renut_shader_dump
-        python3 tools/renut_shader_dump.py --image out/renut_image.bin --out out/renut_shader_dump
+        archives=(out/apf_unpacked/base)
+        if [ -f app/assets/Pack01.apf ]; then
+            mkdir -p out/apf_unpacked/pack01
+            out/apfx app/assets/Pack01.apf out/apf_unpacked/pack01
+            archives+=(out/apf_unpacked/pack01)
+        fi
+        python3 tools/renut_shader_dump.py --image out/renut_image.bin --out out/renut_shader_dump --dumps out/shader_capture
         python3 -c '\''
-import glob, os, struct, xxhash, tools.renut_shader_dump as rsd
-out = "out/renut_shader_dump"
-for p in glob.glob("out/apf_unpacked/base/**/*", recursive=True):
-    if not os.path.isfile(p): continue
-    d = open(p, "rb").read()
-    for h in rsd.find_shader_headers(d, aligned=False):
-        virt, phys = struct.unpack_from(">II", d, h + 4)
-        blob = d[h:h + virt + phys]
-        if len(blob) != virt + phys: continue
-        kind = "vs" if struct.unpack_from(">I", d, h)[0] & 1 else "ps"
-        dst = os.path.join(out, f"{kind}_{xxhash.xxh3_64_hexdigest(blob)}.bin")
-        if not os.path.exists(dst):
-            open(dst, "wb").write(blob)
-'\''
+from pathlib import Path
+import sys
+from tools.renut_shader_dump import extract_containers
+found = {"vs": 0, "ps": 0}
+for folder in sys.argv[1:]:
+    for p in Path(folder).rglob("*"):
+        if p.is_file():
+            extract_containers(p.read_bytes(), "out/renut_shader_dump", False, found)
+'\'' "${archives[@]}"
         if [ ! -x out/xenos_recomp/XenosRecomp/XenosRecomp ]; then
             cmake -S app/thirdparty/reblue-XenosRecomp -B out/xenos_recomp -G Ninja \
-                -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+                -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang-19 -DCMAKE_CXX_COMPILER=clang++-19 \
                 -DXENOS_RECOMP_RENUT=ON -DXENOS_RECOMP_DXIL=OFF \
-                -DDXC_BIN_PATH=/opt/ht-tools/dxc/bin/dxc
+                -DXENOS_DXCOMPILER_LIB=/opt/ht-tools/dxc/lib/libdxcompiler.so
         fi
         ninja -C out/xenos_recomp -j"$JOBS" XenosRecomp
         mkdir -p out/deko3d_shaders/early_alpha_hlsl out/deko3d_shaders/spirv out/pc-shaders/renut_gpu
@@ -108,41 +108,48 @@ for p in glob.glob("out/apf_unpacked/base/**/*", recursive=True):
         python3 tools/deko3d_shader_package.py --glsl out/deko3d_shaders/glsl_opt --out app/out/renut_switch
     fi
 
-    # 4. Precompile all generic shader variants so unseen boats/effects/maps do not stall at runtime
-    if [ ! -f "$clip_stamp" ] || [ ! -f out/deko3d_shaders.bin.idx ] || [ ! -f out/deko3d_shaders.bin ] || [ app/out/renut_switch/deko3d_glsl.bin -nt out/deko3d_shaders.bin ]; then
+    # 4. Precompile generic stages and the specialized stages seen on the Lite.
+    if [ docker/ht-variants.txt -nt "$clip_stamp" ] || [ tools/deko3d_variant_cache.py -nt "$clip_stamp" ] || [ ! -f "$clip_stamp" ] || [ ! -f out/deko3d_shaders.bin.idx ] || [ ! -f out/deko3d_shaders.bin ] || [ app/out/renut_switch/deko3d_glsl.bin -nt out/deko3d_shaders.bin ]; then
         python3 tools/deko3d_variant_cache.py \
             --glsl out/deko3d_shaders/glsl_opt \
-            --generic --shipped-only --jobs "$JOBS" \
+            --generic --shipped-only --import-variants docker/ht-variants.txt --jobs "$JOBS" \
             --out out/deko3d_shaders.bin
         python3 tools/deko3d_cache_index.py out/deko3d_shaders.bin
         touch "$clip_stamp"
     fi
 
     # 5. Build Switch NRO (LTO + PGO by default, or everyday with LTO=0)
-    if [ "$LTO" = "0" ]; then
-        BUILD_DIR="app/out/switch"
+    NRO=out/hydro-thunder-nx.nro
+    if [ "$PGO" = generate ]; then
+        BUILD_DIR=app/out/docker-train
+        NRO=out/hydro-thunder-train.nro
+        EXTRA_CMAKE=(-DBANJO_SWITCH_LTO=ON -DBANJO_PGO=generate -DBANJO_PGO_DIR_IN_PLACE=/work/out/training-profile)
+    elif [ "$LTO" = "0" ]; then
+        BUILD_DIR=app/out/docker-switch
         EXTRA_CMAKE=(-DBANJO_SWITCH_LTO=OFF -DBANJO_PGO=)
+    elif [ "$PGO" = use ]; then
+        BUILD_DIR=app/out/docker-lto
+        EXTRA_CMAKE=(-DBANJO_SWITCH_LTO=ON -DBANJO_PGO=use -DBANJO_PGO_DIR_IN_PLACE=/work/docker/profile)
     else
-        BUILD_DIR="app/out/switch-lto"
-        PGO_MODE=""
-        if ls pgo-inplace/*.gcda >/dev/null 2>&1; then
-            PGO_MODE="use"
-        fi
-        EXTRA_CMAKE=(-DBANJO_SWITCH_LTO=ON "-DBANJO_PGO=$PGO_MODE")
+        echo "PGO must be generate or use" >&2
+        exit 1
     fi
 
     cmake -S app -B "$BUILD_DIR" -G Ninja \
-        -DREXSDK_DIR="$PWD/sdk" -DCMAKE_TOOLCHAIN_FILE=/opt/devkitpro/cmake/Switch.cmake \
+        -DREXSDK_DIR="$PWD/sdk" -DCMAKE_TOOLCHAIN_FILE=/work/tools/switch/cmake/switch-devkitA64.cmake -DREXGLUE_SWITCH_NVK=OFF \
         -DCMAKE_BUILD_TYPE=Release \
-        -DBANJO_DEKO3D_SPIRV_CROSS=/opt/ht-tools/spirv-cross \
+        -DBANJO_GLSLANG_VALIDATOR=/usr/bin/glslangValidator -DBANJO_DEKO3D_SPIRV_CROSS=/opt/ht-tools/spirv-cross \
         -DBANJO_DEKO3D_UAM=/opt/ht-tools/uam \
         -DRENUT_DXC=/opt/ht-tools/dxc/bin/dxc \
         "${EXTRA_CMAKE[@]}"
     cmake --build "$BUILD_DIR" -j"$JOBS"
 
+    if [ "$BUILD_DIR" = app/out/docker-lto ]; then
+        python3 tools/pgo_profile_check.py "$BUILD_DIR"
+    fi
     python3 tools/fixed_ctx_check.py --objdump /opt/devkitpro/devkitA64/bin/aarch64-none-elf-objdump "$BUILD_DIR/renut"
     mkdir -p out
-    cp "$BUILD_DIR/renut.nro" out/hydro-thunder-nx.nro
+    cp "$BUILD_DIR/renut.nro" "$NRO"
     cp app/out/renut_switch/deko3d_glsl.bin out/deko3d_glsl.bin
-    echo "Built out/hydro-thunder-nx.nro, out/deko3d_glsl.bin, out/deko3d_shaders.bin and out/deko3d_shaders.bin.idx"
+    echo "Built $NRO, out/deko3d_glsl.bin, out/deko3d_shaders.bin and out/deko3d_shaders.bin.idx"
 '

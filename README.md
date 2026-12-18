@@ -16,13 +16,13 @@ It is built on [ReXGlue](https://github.com/rexglue/rexglue-sdk) and [renut_nx_u
 2. On the SD card, make this layout:
    ```
    sdmc:/switch/hydro-thunder-nx/hydro-thunder-nx.nro
-   sdmc:/switch/hydro-thunder-nx/deko3d_shaders.bin       precompiled generic DKSH shader cache (from build)
+   sdmc:/switch/hydro-thunder-nx/deko3d_shaders.bin       precompiled DKSH shader cache (from build)
    sdmc:/switch/hydro-thunder-nx/deko3d_shaders.bin.idx   index for fast startup (from build)
    sdmc:/switch/hydro-thunder-nx/game_root/               the game's extracted files (default.xex and data folders)
    ```
 3. Start it from the Homebrew Menu opened through a game (hold **R** while launching a game), or through a Sphaira forwarder pointing at `sdmc:/switch/hydro-thunder-nx/hydro-thunder-nx.nro`. Applet mode (the Album) does not have enough memory.
 
-`docker/build.sh` precompiles all generic shader variants into `deko3d_shaders.bin` so unseen boats, effects and tracks draw immediately while specialized variants compile asynchronously in the background (`banjo_deko3d_async_variants = true`). Without `deko3d_shaders.bin`, the first visit to a track or effect will stutter while missing generic shaders compile on the Switch CPU.
+`docker/build.sh` precompiles generic shader variants and the specialized variants recorded on the Lite into `deko3d_shaders.bin` so unseen boats, effects and tracks draw immediately while specialized variants compile asynchronously in the background (`banjo_deko3d_async_variants = true`). Without `deko3d_shaders.bin`, the first visit to a track or effect will stutter while missing generic shaders compile on the Switch CPU.
 
 Water reflections use pixel shader clipping by default. When upgrading, replace the NRO and both cache files together. If the SD folder has an external `deko3d_glsl.bin`, replace it with the matching file from `out/` so it cannot override the new shaders with an older set. Set `msaa_level = 1` in existing settings and keep `rr6_user_clip_plane = true`. The two graphics presets use single-sample rendering.
 
@@ -65,9 +65,20 @@ cp /path/to/your/game/default.xex /path/to/your/game/Base.apf app/assets/    # f
 docker/build.sh                                                              # -> out/hydro-thunder-nx.nro + out/deko3d_shaders.bin{,.idx}
 ```
 
-The first run builds the `hydro-thunder-nx-builder` image (devkitPro's devkitA64 with libnx, deko3d and switch-ffmpeg, plus host build tools), compiles host `rexglue` and `XenosRecomp`, translates `default.xex` into `app/generated/`, extracts and optimizes the game's Xenos shaders into the deko3d GLSL package, precompiles all generic DKSH shader variants (`out/deko3d_shaders.bin` + `.idx`), and builds the Switch NRO with LTO + PGO. Later runs reuse the image and only rebuild what changed.
+For the same shader coverage as the Lite benchmark, also put your own `Pack01.apf` in `app/assets/` and captured Xenos shader containers (`vs_<hash>.bin` and `ps_<hash>.bin`, lowercase) in `out/shader_capture/` before building. The reference package had 480 base shaders, 41 additional pack shaders and 40 from captures. Docker skips specializations for absent shaders and reports the count.
 
-The bundled PGO counts come from a Switch Lite Asgard session. GCC uses source paths and control flow to match profile data. Check the match with `python3 tools/pgo_profile_check.py app/out/switch-lto` in the build environment. For best results, train and build in the same checkout.
+The first run builds the `hydro-thunder-nx-builder` image (devkitPro's devkitA64 with libnx, deko3d and switch-ffmpeg, plus host build tools), compiles host `rexglue` and `XenosRecomp`, translates `default.xex` into `app/generated/`, extracts and optimizes the game's Xenos shaders into the deko3d GLSL package, precompiles generic and recorded specialized DKSH shader variants (`out/deko3d_shaders.bin` + `.idx`), and builds the Switch NRO with LTO + PGO. Later runs reuse the image and only rebuild what changed.
+
+Docker uses Switch Lite Lake Powell counts in `docker/profile/`. Training and release builds both see the checkout at `/work` so GCC can match source paths. The release build checks profile coverage on three renderer files before copying the NRO. Native builds keep their separate `pgo-inplace/` counts.
+
+To refresh the Docker profile, build with `PGO=generate docker/build.sh`, run `out/hydro-thunder-train.nro` on the console, and copy just the new `banjo_pgo_*.stream` to `out/streams/`. Start with an empty `out/training-profile/` and merge inside the builder.
+
+```sh
+docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/work" hydro-thunder-nx-builder:latest \
+  python3 tools/pgo_merge.py out/streams out/training-profile --gen-build app/out/docker-train/renut.nro
+```
+
+Replace `docker/profile/` with the merged counts and `source_root.sha256`, then build with a fresh `app/out/docker-lto/` directory. The shader list in `docker/ht-variants.txt` contains stage hashes and specialization values. The builder compiles these against the shaders extracted from your game.
 
 The image never contains the game: `default.xex` and `Base.apf` are read from your `app/assets/` folder, mounted into the container while it builds. `LTO=0 docker/build.sh` builds the faster-linking everyday NRO without LTO/PGO. `JOBS=<n>` sets the number of parallel compiles.
 

@@ -69,7 +69,7 @@ set_target_properties(renut_smolv PROPERTIES POSITION_INDEPENDENT_CODE ON)
 set(RENUT_DXC_BIN_DIR "${RENUT_XENOS_RECOMP_DIR}/thirdparty/dxc-bin/bin/x64")
 if(CMAKE_HOST_WIN32)
     set(RENUT_DXC "${RENUT_DXC_BIN_DIR}/dxc.exe")
-else()
+elseif(NOT RENUT_DXC)
     set(RENUT_DXC "${RENUT_DXC_BIN_DIR}/dxc-linux")
 endif()
 
