@@ -213,6 +213,36 @@ only 1 % apart. **What to keep of it: the model sorts ideas, only the console de
 `sdk/include/rex/trail.h` has the follower, which the model runs too; `sdk/src/core/trail.cpp` the thread; the log's `[trail]` lines say every 30 seconds how many
 visits came as the last time.
 
+### The run-ahead helper: a loop tells another core where it is (T14, port 908; on)
+
+A `run` rule (`<address> run <step> <count> <skip> <mode> <offset> ...` in `app/src/cpu/hot/prefetch_ahead.txt`) sits at a load
+inside a loop that walks an array: the load's address and the rule's number go into a 2 KB ring of the thread's own (`REX_PF_RUN`, the
+trail write's four instructions), and a helper thread on core 3 (`sdk/src/core/runahead.cpp`, `rex/runahead.h`) reads the ring and asks
+for the entries `skip` to `skip + count` further on; in mode 1 it reads each entry as a guest pointer (the fault-safe peek) and asks for
+the lines at the rule's offsets behind it, into the shared L2. Beautiful Katamari has 39 such rules. CMake `RENUT_RUNAHEAD` (ON) and
+`memory_runahead` (true): on at the user's word (2026-12-18); a game without `run` rules has no helper.
+
+How it was made cheap (the console's profile of the first form: 22.4 % of core 3, 89,000 wakes a second, most of its loads on its own
+slot table):
+
+| Change | Key | Console |
+| --- | --- | --- |
+| A look every 50 microseconds, busy or not | `memory_runahead_period_us` (50) | 22.4 % -> 4.6 % of core 3 |
+| A post asks only the entries the last one did not | `memory_runahead_incremental` (true) | lines asked 62.6 M -> 24.6 M a run |
+| 12 entries further ahead, for the period's delay | `memory_runahead_skip_add` (12) | the A/B's gain back: -1.9 % at +8, -3.4 % at +12 |
+| The rules whose entries are not pointers out: 25 of 64 read pointers in under 10 % of their peeks (55 % of the peeks, 0.4 % of the lines) | `memory_runahead_auto_drop` (10, after `memory_runahead_auto_after` peeks); the rules file has the 39 | post sites in the hot copies 896 -> 128 |
+| The ring read by its words (a post is never 0; the helper clears what it reads), not by the writer's place | | |
+
+Measured (in-run A/B 660, 4 s halves, 47 lines a run): the helper's asks alone, main thread about -2.4 % (-3.4 %, -1.1 %, -2.8 %); the
+whole of T14, posts and asks against nothing (a build with `RENUT_RUNAHEAD_AB_POSTS`), -2.6 %; the helper 3.4 % of core 3. Two builds run
+apart (the plain build against one with the posts, eight runs) came out +0.45 %: the posts change the code's layout everywhere, which
+moves a plain build by a per cent or two either way; the A/B inside one build is the measure, PGO and LTO the cure for the layout.
+
+Lost: a post once a 64-byte line instead of once an entry (the asks' gain fell to -0.55 %); the post as plain C++ so that the ring's place
+stays in a register (GCC kept it in memory in these loops: 84 of 155 posts did the load and store anyway); following entries that point
+below 0xA0000000 (most are small numbers, not pointers: -0.8 % against -1.9 %); a 20-microsecond period (-0.9 % and -1.5 %, twice the
+helper's CPU).
+
 ### Why it is safe
 
 - A prefetch changes nothing in the game's memory or registers and cannot fault.

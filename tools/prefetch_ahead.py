@@ -90,6 +90,9 @@ void RexMissPrefetchFar(uint32_t ea);
 #else
 #define REX_PF_ONE_(h) __builtin_prefetch((h), 0, 3)
 #endif
+#if !defined(REX_PF_TWO_) && defined(RENUT_PREFETCH_NO_FAR)  // RENUT_PREFETCH_FAR OFF: the far offsets left out (a measurement)
+#define REX_PF_TWO_(h) ((void)(h))
+#endif
 #if !defined(REX_PF_TWO_)
 #define REX_PF_TWO_(h) __builtin_prefetch((h), 0, 2)
 #endif
@@ -242,9 +245,17 @@ template <int VISITS, int BITS, class... O>
 // The second argument, the rule's address, is for tools/prefetch_ahead.py --retune only.
 // Port 779: an entry of the thread's trail (rex/trail.h), six instructions that nothing waits for. In assembly: the compiler need not
 // think that it writes the game's memory or registers. The ring is aligned to its size, so the pointer's low bits wrap.
+// Port 801 (2026-12-17): four instructions and no branch. A thread nobody follows writes into the idle ring (rex_trail_idle_ring)
+// instead of testing a null pointer, and every ring lies on a megabyte, so the store advances the pointer itself and clearing bit 19
+// wraps it (half a megabyte, 2^17 words). REX_TRAIL_CBZ (CMake RENUT_TRAIL_SHORT_WRITE=OFF): the six with the test, as before.
 struct PPCContext;
 [[gnu::always_inline]] static inline void rex_pf_trail_([[maybe_unused]] PPCContext& c, [[maybe_unused]] u32 entry) {
-#if defined(__SWITCH__) && defined(__aarch64__)
+#if defined(__SWITCH__) && defined(__aarch64__) && !defined(REX_TRAIL_CBZ)
+  uint64_t p;
+  __asm__ __volatile__("ldr %0, [%1, %2]\\n\\tstr %w3, [%0], #4\\n\\tand %0, %0, #0xfffffffffff7ffff\\n\\tstr %0, [%1, %2]"
+                       : "=&r"(p)
+                       : "r"(&c), "i"(__builtin_offsetof(PPCContext, trail)), "r"(entry));
+#elif defined(__SWITCH__) && defined(__aarch64__)
   uint64_t p, q;
   __asm__ __volatile__("ldr %0, [%2, %3]\\n\\tcbz %0, 1f\\n\\tstr %w4, [%0]\\n\\tadd %1, %0, #4\\n\\tbfi %0, %1, #0, #19\\n\\tstr %0, [%2, %3]\\n1:"
                        : "=&r"(p), "=&r"(q)
@@ -256,21 +267,53 @@ struct PPCContext;
 #define REX_PF_TRAIL(ea, site, ...) rex_pf_trail_(ctx, (u32)(ea) >> 6)
 // Port 787: an object's entry, rex::trail::FanEntry written out: its line, and above it which fan (its place in REX_PF_FANS) and which of the four rows.
 #define REX_PF_FAN(p, site, ...) rex_pf_trail_(ctx, (u32)(p) >> 6 | (1 + 4 * rex_pf_fan_(site) + ((u32)(p) >> 4 & 3)) << 26)
-#define REX_PF_LINES(p, site, ...) rex_pf_lines_(base, (p), __VA_ARGS__)
-#define REX_PF_AHEAD(ea, site, ...) rex_pf_lines_(base, (u32)(ea), __VA_ARGS__)
-#define REX_PF_LIST(p, site, link, ...) rex_pf_list_(base, (p), (link), __VA_ARGS__)
-#define REX_PF_LOG(p, site, visits, bits, ...) rex_pf_log_<visits, bits>(base, rex_pf_log_##site, (p), __VA_ARGS__)
-#define REX_PF_LOGAT(ea, site, visits, bits, ...) rex_pf_log_<visits, bits>(base, rex_pf_log_##site, (u32)(ea), __VA_ARGS__)
-#define REX_PF_ARRAY(ea, site, step, ...) rex_pf_array_(base, (u32)(ea), (u32)(step), __VA_ARGS__)
-#define REX_PF_REL(ea, from, shift, site, step, ...) rex_pf_rel_(base, (u32)(ea), (u32)(from), (shift), (u32)(step), __VA_ARGS__)
-#define REX_PF_VIA(ea, site, step, field, ...) rex_pf_via_(base, (u32)(ea), (u32)(step), (field), __VA_ARGS__)
-#define REX_PF_PATH2(ea, site, step, f1, f2, ...) rex_pf_path2_(base, (u32)(ea), (u32)(step), (f1), (f2), __VA_ARGS__)
-#define REX_PF_PATH3(ea, site, step, f1, f2, f3, ...) rex_pf_path3_(base, (u32)(ea), (u32)(step), (f1), (f2), (f3), __VA_ARGS__)
+// The redesign table's T14 (2026-12-17, rex/runahead.h): a `run` rule's post into the thread's run ring, the load's address and the rule's
+// number + 1, for the run-ahead helper; the trail write's four instructions (the ring lies on twice its 2 KB, so clearing bit 11 wraps).
+// Only with CMake RENUT_RUNAHEAD (and a game's `run` rules): nothing otherwise.
+#if defined(RENUT_RUNAHEAD) && defined(__SWITCH__) && defined(__aarch64__)  // (the table, REX_PF_RUNS, comes after: a post is only where a rule is)
+[[gnu::always_inline]] static inline void rex_pf_run_post_(PPCContext& c, unsigned long long word) {
+  unsigned long long p;
+  __asm__ __volatile__("ldr %0, [%1, %2]\\n\\tstr %3, [%0], #8\\n\\tand %0, %0, #0xfffffffffffff7ff\\n\\tstr %0, [%1, %2]"
+                       : "=&r"(p)
+                       : "r"(&c), "i"(__builtin_offsetof(PPCContext, run_box)), "r"(word));
+}
+#define REX_PF_RUN(ea, site, ...) rex_pf_run_post_(ctx, (unsigned long long)(u32)(ea) | (unsigned long long)(rex_pf_run_(site) + 1) << 32)
+#if defined(RENUT_RUNAHEAD_AB_POSTS)
+// 2026-12-18 (CMake RENUT_RUNAHEAD_AB_POSTS, a measurement build): no post while the in-run A/B has target 660 off (rex_runahead_ab_off_, banjo_renut_tuning.cpp), so
+// the A/B weighs the whole of T14 (the posts and the helper's asks) against nothing in one run. The test costs a load and a branch a
+// post in both halves.
+extern "C" int rex_runahead_ab_off_;
+#undef REX_PF_RUN
+#define REX_PF_RUN(ea, site, ...) (rex_runahead_ab_off_ ? (void)0 : rex_pf_run_post_(ctx, (unsigned long long)(u32)(ea) | (unsigned long long)(rex_pf_run_(site) + 1) << 32))
+#endif
+#else
+#define REX_PF_RUN(ea, site, ...) ((void)0)
+#endif
+// Port 798 (2026-12-15): an in-run A/B of rule groups, for a measurement build (CMake RENUT_PREFETCH_AB; the groups:
+// app/src/cpu/hot/prefetch_ab.txt). A grouped rule's statement is left out while the A/B has its group off (rex_pf_ab_off_,
+// targets 630 to 639); a rule in no group has no test. Without RENUT_PREFETCH_AB the statement alone, as before.
+#if defined(RENUT_PREFETCH_AB)
+extern "C" int rex_pf_ab_off_;
+#define REX_PF_IF_(site, ...) (rex_pf_ab_group_(site) == 0 || rex_pf_ab_group_(site) != rex_pf_ab_off_ ? (void)(__VA_ARGS__) : (void)0)
+#else
+#define REX_PF_IF_(site, ...) (__VA_ARGS__)
+#endif
+#define REX_PF_LINES(p, site, ...) REX_PF_IF_(site, rex_pf_lines_(base, (p), __VA_ARGS__))
+#define REX_PF_AHEAD(ea, site, ...) REX_PF_IF_(site, rex_pf_lines_(base, (u32)(ea), __VA_ARGS__))
+#define REX_PF_LIST(p, site, link, ...) REX_PF_IF_(site, rex_pf_list_(base, (p), (link), __VA_ARGS__))
+#define REX_PF_LOG(p, site, visits, bits, ...) REX_PF_IF_(site, rex_pf_log_<visits, bits>(base, rex_pf_log_##site, (p), __VA_ARGS__))
+#define REX_PF_LOGAT(ea, site, visits, bits, ...) REX_PF_IF_(site, rex_pf_log_<visits, bits>(base, rex_pf_log_##site, (u32)(ea), __VA_ARGS__))
+#define REX_PF_ARRAY(ea, site, step, ...) REX_PF_IF_(site, rex_pf_array_(base, (u32)(ea), (u32)(step), __VA_ARGS__))
+#define REX_PF_REL(ea, from, shift, site, step, ...) REX_PF_IF_(site, rex_pf_rel_(base, (u32)(ea), (u32)(from), (shift), (u32)(step), __VA_ARGS__))
+#define REX_PF_VIA(ea, site, step, field, ...) REX_PF_IF_(site, rex_pf_via_(base, (u32)(ea), (u32)(step), (field), __VA_ARGS__))
+#define REX_PF_PATH2(ea, site, step, f1, f2, ...) REX_PF_IF_(site, rex_pf_path2_(base, (u32)(ea), (u32)(step), (f1), (f2), __VA_ARGS__))
+#define REX_PF_PATH3(ea, site, step, f1, f2, f3, ...) REX_PF_IF_(site, rex_pf_path3_(base, (u32)(ea), (u32)(step), (f1), (f2), (f3), __VA_ARGS__))
 #else
 #define REX_PF_PATH2(ea, site, step, f1, f2, ...) ((void)0)
 #define REX_PF_PATH3(ea, site, step, f1, f2, f3, ...) ((void)0)
 #define REX_PF_TRAIL(ea, site, ...) ((void)0)
 #define REX_PF_FAN(p, site, ...) ((void)0)
+#define REX_PF_RUN(ea, site, ...) ((void)0)
 #define REX_PF_LINES(p, site, ...) ((void)0)
 #define REX_PF_AHEAD(ea, site, ...) ((void)0)
 #define REX_PF_LIST(p, site, link, ...) ((void)0)
@@ -300,7 +343,7 @@ def number(x, far):
     return int(x, 0)
 
 
-def block(rules):
+def block(rules, groups=None):
     """The pch's text: the macros, and each rule's own for the hand natives (the first rule of an address that takes the
     loaded pointer; an array's needs the address it was loaded from)."""
     sites = []
@@ -314,6 +357,10 @@ def block(rules):
     if fans:      # (the app gives the helper the table, the statements take their fan's number from it)
         sites += ['#if defined(RENUT_PREFETCH_AHEAD)\n', '#define REX_PF_FANS \\\n' + ' \\\n'.join('  REX_PF_FAN_AT(0x%08Xu, %s)' % (at, ', '.join(map(str, num))) for at, num in fans) + '\n',
                   '[[nodiscard]] consteval u32 rex_pf_fan_(u32 at) {\n  u32 n = 0;\n#define REX_PF_FAN_AT(site, ...) if (at == site) return n; ++n;\n  REX_PF_FANS\n#undef REX_PF_FAN_AT\n  throw "no such fan";\n}\n', '#endif\n']
+    runs = [(at, num) for at in sorted(rules) for kind, num in rules[at] if kind == 'run']
+    if runs:      # T14 (rex/runahead.h): the app gives the run-ahead helper the table, the posts take their rule's number from it
+        sites += ['#if defined(RENUT_PREFETCH_AHEAD)\n', '#define REX_PF_RUNS \\\n' + ' \\\n'.join('  REX_PF_RUN_AT(0x%08Xu, %s)' % (at, ', '.join(map(str, num))) for at, num in runs) + '\n',
+                  '[[nodiscard]] consteval u32 rex_pf_run_(u32 at) {\n  u32 n = 0;\n#define REX_PF_RUN_AT(site, ...) if (at == site) return n; ++n;\n  REX_PF_RUNS\n#undef REX_PF_RUN_AT\n  throw "no such run";\n}\n', '#endif\n']
     if any(kind in ('trail', 'fan') for l in rules.values() for kind, _ in l):      # (the app tells the helper so: rex::trail::GameWrites)
         sites += ['#if defined(RENUT_PREFETCH_AHEAD)\n', '#define REX_PF_HAS_TRAIL 1\n', '#endif\n']
     for at in sorted(rules):
@@ -321,7 +368,36 @@ def block(rules):
             if kind not in IN_FRONT:
                 sites.append('#define REX_PF_SITE_%08X(p) REX_PF_%s((p), 0x%08Xu, %s)\n' % (at, kind.upper(), at, ', '.join(map(spell, num))))
                 break
+    sites += ab_groups(groups or {})
     return BLOCK[:-len(END)] + ''.join(sites) + END
+
+
+def load_groups(path):
+    """Port 798: app/src/cpu/hot/prefetch_ab.txt, '<group 1-10> <address> ...' a line (a rule's guest load), for the in-run A/B
+    of a RENUT_PREFETCH_AB build. No file: no groups."""
+    groups = {}
+    if not path or not os.path.isfile(path):
+        return groups
+    for n, line in enumerate(open(path, encoding='utf-8'), 1):
+        line = line.split('#')[0].split()
+        if not line:
+            continue
+        g = int(line[0])
+        if not 1 <= g <= 10 or len(line) < 2:
+            raise SystemExit('%s:%d: "<group 1-10> <address> ..."' % (path, n))
+        for at in line[1:]:
+            at = int(at, 16)
+            if groups.setdefault(at, g) != g:
+                raise SystemExit('%s:%d: %08X is in two groups' % (path, n, at))
+    return groups
+
+
+def ab_groups(groups):
+    """Port 798: each rule's group, known while compiling (0: in none, never tested)."""
+    cases = ''.join('    case 0x%08Xu: return %d;\n' % (at, g) for at, g in sorted(groups.items()))
+    return ['#if defined(RENUT_PREFETCH_AHEAD) && defined(RENUT_PREFETCH_AB)\n',
+            '[[nodiscard]] consteval int rex_pf_ab_group_(u32 at) {\n  switch (at) {\n' + cases + '    default: return 0;\n  }\n}\n',
+            '#endif\n']
 
 
 def write_pch(gen, text, check=False):
@@ -338,7 +414,8 @@ def write_pch(gen, text, check=False):
         open(pch, 'w', encoding='utf-8', newline='').write(new)
 
 
-IN_FRONT = ('ahead', 'trail', 'logat', 'array', 'rel', 'via', 'path2', 'path3')
+IN_FRONT = ('ahead', 'trail', 'logat', 'array', 'rel', 'via', 'path2', 'path3', 'run')
+MOST_RUNS = 64       # rex/runahead.h, Rule::kMost
 MOST_FANS = FAN_LINES = 15      # rex/trail.h
 
 
@@ -356,16 +433,20 @@ def load_rules(path):
             continue
         try:
             at, kind = int(q[0], 16), q[1]
-            own = {'lines': 0, 'ahead': 0, 'trail': -1, 'fan': 0, 'list': 1, 'log': 2, 'logat': 2, 'array': 1, 'rel': 1, 'via': 2, 'path2': 3, 'path3': 4}[kind]      # the numbers in front of the offsets
+            own = {'lines': 0, 'ahead': 0, 'trail': -1, 'fan': 0, 'list': 1, 'log': 2, 'logat': 2, 'array': 1, 'rel': 1, 'via': 2, 'path2': 3, 'path3': 4, 'run': 4}[kind]      # the numbers in front of the offsets
             num = [number(x, k >= own and kind != 'fan') for k, x in enumerate(q[2:])]
             assert len(num) > own
             assert kind != 'fan' or fan_fits(num) and not any(q == 'fan' for q, _ in rules.get(at, ()))
             assert not kind.startswith('log') or 1 <= num[0] <= 16 and 6 <= num[1] <= 16
             assert not kind.startswith('log') or not any(q.startswith('log') for q, _ in rules.get(at, ()))     # one log an address
+            assert kind != 'run' or (1 <= num[1] <= 64 and 0 <= num[2] <= 64 and num[3] in (0, 1) and 1 <= len(num) - 4 <= 12
+                                     and not any(q == 'run' for q, _ in rules.get(at, ())))       # T14: one run an address
             assert all(-65536 < (x[0] if isinstance(x, tuple) else x) < 65536 for x in num)
         except (ValueError, IndexError, KeyError, AssertionError):
             sys.exit(f'prefetch_ahead: {os.path.basename(path)}:{n}: not a rule: {raw.strip()}')
         rules.setdefault(at, []).append((kind, num))
+    if sum(kind == 'run' for l in rules.values() for kind, _ in l) > MOST_RUNS:
+        sys.exit(f'prefetch_ahead: {os.path.basename(path)}: more than {MOST_RUNS} runs')
     if sum(kind == 'fan' for l in rules.values() for kind, _ in l) > MOST_FANS:
         sys.exit(f'prefetch_ahead: {os.path.basename(path)}: more than {MOST_FANS} fans')
     return rules
@@ -542,7 +623,7 @@ def retune(gen, rules):
         if new != old:
             open(path, 'w', encoding='utf-8', newline='').write(new)
             changed += 1
-    write_pch(gen, block(rules))
+    write_pch(gen, block(rules, load_groups(os.path.join(os.path.dirname(RULES), 'prefetch_ab.txt'))))
     more = sorted(set(rules) - seen)
     print('prefetch_ahead: %d rules\' statements set in %d files%s' % (
         len(set(rules) & seen), changed, '; not there yet (run post_codegen.py): ' + ', '.join('%08X' % x for x in more) if more else ''))
@@ -568,7 +649,7 @@ def main():
         new = one(old, rules, done, off)
         if new != old and not a.check:
             open(path, 'w', encoding='utf-8', newline='').write(new)
-    write_pch(a.gen, '' if a.restore else block(rules), a.check)
+    write_pch(a.gen, '' if a.restore else block(rules, load_groups(os.path.join(os.path.dirname(a.rules), 'prefetch_ab.txt'))), a.check)
     gone = sorted(set(rules) - done)
     if gone:
         print('prefetch_ahead: no plain load (a 32-bit one, but for ahead) at ' + ', '.join('%08X' % x for x in gone))

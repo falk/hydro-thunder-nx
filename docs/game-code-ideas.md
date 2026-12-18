@@ -715,6 +715,62 @@ hottest have a third. Three general shapes came out of reading them:
 have: without them the main thread was 11.7 % slower, port 790.)
 docs/memory-predictor.md, "Checking on the console".
 
+## Batch 8: the finished tree's own text (the user, 2026-12-17: "100 universal codegen ideas"; 27 in)
+
+Base port 906. Ideas 275 and up, written as text edits of the **finished** generated tree (after every step of `tools/post_codegen.py`, so each is
+written against the text the console runs): the hot copies' `f_` bodies and the generated header. Each had to be exact and universal (a rule about
+code shapes, no game's addresses), no compiler flag and no hand native. A predictor (every hot unit compiled with the edit, main thread x 0.90,
+draw thread x 1.20 against the Katamari profile) kept an idea when main + draw saved at least 0.01 ms a frame and the main thread was not slower, and
+of several forms of one rule only the best; the console then ran them in groups. "Group 2", the 27 below, were built together from the base's finished tree and
+compared on the console with the same tree without them (Beautiful Katamari): **main thread -1.4 %, job pool -1.5 %, render thread -2.0 %**.
+
+All 27 are one step now, `tools/codegen_batch8.py`, the last step that touches `app/generated` (after `fixed_ctx.py`), in the order they were
+tested. Each edit is exact, has its own place in the switch (`RENUT_CODEGEN_BATCH8=0` leaves the step out; `RENUT_CODEGEN_BATCH8_OFF=i310,i412` leaves these out;
+`RENUT_CODEGEN_BATCH8=i310,i412` runs only these; `--list` names them), changes nothing when its text is not there, and when its anchor in the
+header is missing is skipped whole. Run again on its own output it changes nothing (`codegen_batch8.stamp` beside the generated files holds the
+output's hash; every edit is idempotent alone with one order effect, idea 297 run after 412 would lower 282 of 412's merged cards, so a repeat run is not made).
+`tools/tests/codegen_batch8_test.py` has a case for each, the switches, and (when the batch's scratch tree is at hand) the proof that the tool's output
+equals what the 27 scripts made of that tree, 3,195 files byte for byte. No app source file is touched: the macros the edits need go to the header.
+
+| # | Idea | What it does here | Switch |
+|---|---|---|---|
+| 310 | A negative displacement from the stack pointer shares the base add (`REX_R1`, `REX_ADDR_D` in the header) | `REX_STACK_RANGE` puts r1 in [0x10000, 0x7F000000), so `r1 + d` for \|d\| < 0x8000 never wraps: base + zext(r1) + d is the address the one-`sub`-per-access form made. 32,071 sites (prologue saves, back chain, LR slot). Predictor main -0.27 %, draw -0.94 % | `i310` |
+| 319 | A displacement-0 access nothing else addresses nearby takes the plain register-indexed form | `ldr w, [x20, w, uxtw]` where the barrier's shared add made `add; ldr`. 15,333 sites. Main -0.03 %, draw -0.28 % | `i319` |
+| 295 | A load of bytes the straight stretch just stored is made from the stored values (292 to 295, the best form) | The A57 cannot forward a word out of a doubleword or a doubleword out of two words; the load waited for the stores to leave the buffer. 93 loads (XDK `copysign`, `frexp`, `ldexp`). Neutral | `i295` |
+| 297 | A group's store card at the base register's page (card P covers P + 1, idea 15) | No add of d in front of the card's page shift. 2,923 cards. Neutral | `i297` |
+| 348 | Two `stfs` with 1 to 7 plain statements between as one 8-byte store | `uzp1; rev32; str d` for two `fcvt; rev32; str s`; GCC cannot pair them (its stores may alias). 789 pairs. Below the bar alone (the C ideas 345-358 each -0.04 to +0.05 % main) | `i348` |
+| 349 | `fmadds`' exact-single test as float compares | `fcmp; fccmp; fccmp` for six moves and bit compares; the same branch for every operand but a NaN, which gives the same bits either way. 650 sites. Main -0.04 % | `i349` |
+| 350, 351 | Ten constant word shuffles (`vpermwi128`) as two NEON permutes | `adrp; ldr q; tbl` and a register for the constant become REV64 + EXT / DUP / ZIP / UZP, the first closed to the combiner by an empty asm. 86 and 266 sites. Main -0.03 % each | `i350`, `i351` |
+| 352 | A two-lane `vrlimi` blend as two lane copies | INS, INS for `tbl2` + literal + two moves. 52 sites. Main -0.03 % | `i352` |
+| 353 | The three-lane dot product's mask as a lane insert of zero | `ins v.s[k], wzr` for `adrp; ldr q; and` (`vmsum3fp128`'s 0xEF). 214 uses. Below the bar alone | `i353` |
+| 354 | `vperm` by an `lvsl` control: no AND with 0x1F | The table's rows are 0x00 to 0x1E, so the clamp never acts. 320 sites. Below the bar alone | `i354` |
+| 355 | `lvx, lvx, lvsl, vperm` of one address as one unaligned load | `ldr q` and the swap, reading only the 16 bytes the original read. 102 sites. Below the bar alone | `i355` |
+| 356 | The byte reversal of a vector load as REV64 + EXT closed to the combiner | No 16-byte mask from memory (34 reloads in one hot function). 3,910 sites. Main -0.04 % | `i356` |
+| 358 | The XDK memcpy's unaligned copy loop: the `vperm` of two blocks as one unaligned load | `ldur q` + `str q` for two block loads, two reversals, a `tbl2`, a pair and a reversal. 78 loops. Main -0.02 % | `i358` |
+| 359 | The vec3 load (`lvlx, lvrx, vsldoi, vor`) as one unaligned load | One `ldr q` and the swap where the address is 0 or 4 to 15 mod 16, the original statements where it is 1 to 3. 98 sites. Main -0.09 % (-0.008 ms) | `i359` |
+| 361, 362 | `vslh`, `vsrah`, `vslb` after the generator's own mask: the NEON shift without the clamp | The count is 0 to 15 (0 to 7) already. 1,856 and 62 sites, none in the main thread's top 120 functions. Neutral | `i361`, `i362` |
+| 380 | The site words keep the target in the low half | `cmp w, w` for `lsr; cmp`; the function is `anchor + (word >> 32)`. Main -0.01 %, draw -0.03 % | `i380` |
+| 381 | `RexSiteAnchor` on a page of its own, the function address by one `adrp` | No `add :lo12:` at an indirect call that finds its target in a word. Main -0.04 %, draw -0.12 % | `i381` |
+| 382 | `RexCallTarget` only looks up and jumps (the miss path is its own function) | 21 instructions and a frame became 14 and none. Neutral alone; 380 + 381 + 382 together main -0.06 %, draw -0.17 % | `i382` |
+| 384 | The calls through a pointer with no site word share `RexCallTarget` | 1,591 sites lose their own copy of the table lookup (1,018 instructions in `sub_82798C08` alone, 5 % of its code, in the 48 KB instruction cache). Main -0.34 %, draw -0.28 % (-0.029 ms, -0.022 ms: the best of the group) | `i384` |
+| 412 | One card statement for the stores a branch exit or a pointer bump cut in two | The exits mark the earlier card themselves, so no path leaves a store unmarked; all bytes within 4,096 of the lowest. 383 merges (the unrolled clear and copy tails). Main -0.02 %, draw -0.03 % | `i412` |
+| 414 | Two to four prefetch-trail visits of a stretch in one asm | One load and one store of the ring pointer for the run; the ring holds the same entries. 125 runs. Main -0.00 %, draw -0.02 % | `i414` |
+| 451 | `x == 0` / `x != 0`: probability .5 on the `goto` | GCC says 34 %; the census has them taken 40 to 57 %. 16,320 sites. Main -0.25 %, draw -1.36 % | `i451` |
+| 449 | The branch after a floating compare: probability .7 | Taken 70 to 94 % in the census (skips of work). 2,333 sites. Neutral | `i449` |
+| 454 | The compare-and-swap's retry: probability .05 (.95 for the other sense) | The reservation is nearly always still held. 960 sites. Neutral | `i454` |
+| 456 | The promoted-call chain's later arms `[[unlikely]]` | Only the first arm had a hint; the last is the shared `RexCallTarget`. 3,966 sites. Neutral | `i456` |
+
+The hints (449, 451, 454, 456) change what GCC believes about a branch, never what the code computes.
+
+**What did not go in** (the other 90 or so of the batch, from the predictor's screen): losers and weaker forms of the rules above. The pointer-sharing family
+(275 to 291, 299 to 308) made one address pointer per register in a stretch: all of its gain is the stack's, which 310's form takes more cheaply, and the heap
+registers alone were slower (main +0.06 to +0.11 %, draw +0.3 to +0.7 %). Narrowing registers to 32-bit locals (314, 315, 318) cost the draw thread 0.7 to 1.3 %.
+Zero-displacement forms for loads or stores alone (320 to 324) and `divwu`'s zero-extended result (322) cost the draw thread 0.4 to 0.8 %; a card at the base page for
+stores (296, 298), a loop latch and counted-loop hints (453, 458), a greater-than-constant hint (450) and the census forms (455, 457) cost the draw thread 0.1 to 1.1 % or
+the main thread 0.5 %; pairs of `lfd` (360) and `lvlx` of just-stored words (363) lost a little; the census counts (441) are one game's data, left out of a
+universal batch, and a hand native (459) is not a codegen idea. Forms of a rule that went in (292 to 294, 299 to 304, 311, 313, 410, 411, 413, 415 to 418, 452) were
+left for the best form. The predictor's whole table stays with the batch's notes.
+
 ## What the other ports found (2026-12-09)
 
 Read before each batch, so an idea another port measured as no gain is not tried again: blur-nx, sasrt-nx, ssasr-nx

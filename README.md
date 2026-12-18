@@ -47,7 +47,7 @@ When launched from a Sphaira forwarder (`05B9B7E2B0ED7000`), `four_core_mode = t
 - **Native ARM64/NEON hot paths**:
   - `app/src/cpu/hot/hydro_water.h`: bit-exact NEON kernels for the ocean wave spectrum, FFT butterfly, scale and slope passes (`sub_8218A6C0`, `sub_821D31B0`; verified against 100,000 randomized cases under `qemu-aarch64`).
   - `app/src/cpu/hot/banjo_hand_natives.h`: native `memcpy`/`memset`/`memmove`, shader constant writers, sine, half-float lerp (`sub_823A5140`) and point transform (`sub_823FBD18`).
-- Rebased on `renut_nx_ultimate_base` at `f4ee8fea` (Ports 774–795: `fixed_ctx`, `stack_vectors`, render-thread draw runs, `uam` patches 16–18 and raw vertex inputs).
+- Synced with [renut_nx_ultimate_base at `14672d47`](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base/commit/14672d476db11053325eb9e36fa16c37fe98e01c). Ports 796–948 include code generation batch 8, tiled resolves, LSFG changes, MAKO and UAM patch 19.
 
 ## Building
 

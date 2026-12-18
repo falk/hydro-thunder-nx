@@ -178,6 +178,12 @@ The work, in order
    - SMAA is on (banjo_renut_smaa) but runs only right after the draw whose pixel shader is in
      banjo_renut_smaa_after_ps; until this game's final composite (the last full-screen draw before the HUD) is listed
      there, the 10 s line says "SMAA ... 0 frames". Find it with banjo_renut_diag_draw_log_s in gameplay, not a menu.
+     The same hook places FXAA and the upscale (banjo_renut_upscale_filter: bilinear, FSR 1, MAKO). Two keys for a
+     game whose frame is not that simple (Beautiful Katamari's): banjo_renut_composite_after_ps "COMPOSITE:EARLIER" when
+     the composite's shader is a copy that other frames use too (2D menus), so it counts only after the shader drawn
+     before it; banjo_renut_ui_follow_ps when a final copy into another target comes after the HUD, so it follows the
+     redirect to the display's resolution. A multisampled scene target puts them at the final copy instead (over the
+     HUD). Check with the draw log's frames, which also log the redirect and the hook's decisions.
    - MSAA is off (msaa_level 1). The game's own count is a decision for me (it changes the picture).
    - The keys of off-by-default.md section 1 fix one game's picture: turn one on in this game's toml only after its
      own A/B shows the same fault.
@@ -252,7 +258,8 @@ The work, in order
    - The fourth core, when the port has it and a second heavy game thread limits the frame: `switch_thread_cores =
      "<its name>=0xF@3"` (every core, the fourth preferred), never that core alone, and `switch_overlay_own_thread = true` beside it
      (docs/xdk-notes.md, XDK 2.0.2135; port 758, off by default: 25.0 -> 27.7 fps in NFSMW). Console A/B, two runs of each.
-   - This game's memory predictor. Read docs/memory-predictor.md and do its "Making a game's rules", "Fitting it to a
+   - This game's memory predictor: its prefetch rules and the run-ahead helper's rules, both made with the
+     predictor (the user, 2026-12-18). Read docs/memory-predictor.md and do its "Making a game's rules", "Fitting it to a
      game's patterns" and "Checking on the console", step by step; the commands are there. Game code waits for memory
      for a good part of its time on the Switch (the main thread of Katamari 43 %, of PGR4 26 %: the most there is to win),
      and the predictor asks for the data before the game does: Katamari's main thread -28 % with batch 3, most of it from
@@ -273,6 +280,14 @@ The work, in order
        for nothing (0.27 ms of PGR3's 21 a frame); take its loads out.
        And look at the profile's line "look-aheads' reads ... could not be made": a function it names by the hundred has a rule that follows
        garbage. Take that rule out: the Switch steps over it at a price, Ryujinx ends the game with "Invalid memory access" (port 791).
+     - The run-ahead helper's rules (T14, port 908; on by default, the user 2026-12-18): make them with the predictor, as the
+       prefetch rules above. `python tools/runahead_rules.py --gen app/generated --waits miss_left.txt > run_rules.txt` (miss_left.txt:
+       `tools/miss_left.py`'s output on this game's miss recordings) finds every load that walks an array of pointers in a loop and ranks
+       them by the waits behind them; append its lines (64 at most) to app/src/cpu/hot/prefetch_ahead.txt. A game without `run` rules has
+       no helper. On the console the log's "[runahead] rule N ...: X % found an object" lines say which pay; the helper leaves a rule under
+       10 % alone by itself (memory_runahead_auto_drop): take those out of the file, the posts still cost. Time the whole with the in-run
+       A/B 660 in one build with CMake RENUT_RUNAHEAD_AB_POSTS (posts and asks against nothing): Beautiful Katamari, 39 rules, main
+       -2.6 %, the helper 3.4 % of core 3. Make the rules before the PGO training build: they change the code.
      - Look at the pictures of every emulator run before it counts as a test: Katamari's sat in the save menu for a day, and a crash 150 s into
        the first demo went unseen (port 791). Let an attract loop play by itself, without scripted presses, if the game has one.
      - Where a thread's time goes (port 795, pgr3-nx's tools): `python tools/profile_run_breakdown.py RUN ELF OUT.md` (CPU by core, thread, kind of
@@ -294,6 +309,19 @@ The work, in order
        waits as possible are gone: the guide's "Fitting it to a game's patterns" has the table of patterns, the steps and when to stop.
      - Keep the rules, and each new kind, only if a console A/B, two runs of each build, shows the limiting thread's CPU time over the
        whole scene falling by more than two runs of one build differ. A kind that works goes to the base with its test.
+   - The hot code's compile options (ports 800 and 838; Beautiful Katamari on the console, normal clocks, ABBA, 2026-12-16/17). Keep
+     the base's: the hot units at -O3 with their exact flags (-ffp-contract=off, -fno-strict-aliasing, -mearly-ra=none) and RENUT_HOT_OPT
+     empty. Measured slower, so not for a release: all hot units at -O2 (main +3.3 %: the biggest hand native got 40 % slower; with the
+     natives held at -O3 by RENUT_HOT_NATIVES_O3 main +0.4 %, job threads -1.9 %), -flive-range-shrinkage -fira-loop-pressure
+     -fira-hoist-pressure (main +1.8 %), -fno-schedule-insns (main +1.5 %). What was faster: the roots the WORKER threads run at -O2
+     -fno-tree-pre, one optimize attribute a root in app/src/cpu/hot/banjo_hot_opt.inc (Katamari's 267 job-pool roots: all threads
+     -2.5 % of CPU, main -0.75 %, render -4.3 %; exact, the same floating-point rules). The base's list is Katamari's addresses: delete it
+     in a new port (CMake RENUT_HOT_OPT_ROOTS=OFF does the same). Making the game's own list is OPTIONAL: ask the user first whether they want
+     it (the user, 2026-12-17: "make the 02 thing in the prompt optional and say ask the user"). If they do: from a console profile (tools/profile_run_breakdown.py),
+     the hot roots (app/generated/hot/banjo_hot_list.inc) whose samples are mostly a worker thread's, not the main thread's, one line each
+     in banjo_hot_opt.inc's form (tools/tests/hot_opt_list_test.py checks the form and that every option keeps results exact). Keep it only
+     if a console A/B shows the worker threads' CPU falling and the main thread's not rising. The trail's judge wants 1.5 % (port 838:
+     memory_trail_judge_gain 15): a lower bar kept trails worth no more than the noise, and their asks slowed the other threads.
    - Game-code batch 1's per-game data (docs/game-code-ideas.md; its ideas are on in the base and read these
      files, each optional: without one its ideas change nothing). Make each from this game's own runs:
      - The counted run: a PC run of the scenes this port measures with `--banjo_hot_count=true`, then
@@ -686,6 +714,16 @@ Rules
   carries (its README, THIRD_PARTY_NOTICES.md and docs/ultimate-fixes.md name them), renut-nx, sa2-nx, NetherSX2_nx,
   battd_nx and the bejeweled3-nx / zuma ports. GPL-3.0 where the sources are.
 - Keep docs/<SHORT>-notes.md and a progress log current as you go, so the final summary is accurate.
+
+Staying in step with the base, every 2 days (the base and these two prompts keep changing; this keeps every port current
+without anyone having to remember):
+- Once the port builds and runs, set a recurring timer that brings this session back every 2 days: ask me to create a
+  scheduled task ("every 2 days at 09:00: sync <SHORT> with the ultimate base"), or, while the session stays open, a
+  loop with that interval. Write the timer down in docs/<SHORT>-notes.md so a later session keeps it.
+- Each time it fires, follow docs/syncing-a-port-prompt.md with this port's names filled in: take every base commit
+  since the one in docs/ultimate-sync.md (tools/ult_port_sync.py --range, all of them), do the steps the base's prompts
+  gained since then, regenerate and rebuild what the changes need, check on the PC and in the emulator, record it in
+  docs/ultimate-sync.md, and tell me in one short message. Console steps wait for my word. No push without my say.
 
 At <STOP_TIME> stop, and report:
 - what works on the PC, in the emulator, and in the package

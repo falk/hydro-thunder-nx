@@ -55,6 +55,10 @@ this repository (`app/`, `tools/`, `docs/`) is GPL-3.0 (`LICENSE`).
   name table and Dear ImGui's docs/FONTS.md say). The default ("System") is the console's own shared font, read at run
   time, not shipped.
 - **deko3d** (devkitPro): zlib, linked from devkitPro's portlibs.
+- **MAKO Scaler** (github.com/eugeniosegala/MAKO, Copyright (C) 2025-2026 Eugenio Segala and contributors):
+  GPL-3.0-or-later. Its spatial reconstruction shader (`engine/mako-render/src/shaders/spatial_scaling.comp`) as
+  `app/src/renut_engine/gpu/shaders/host/ui_upscale_mako_ps.hlsl` (banjo_renut_upscale_filter 6), the same arithmetic
+  as a pixel pass.
 
 ## Libraries
 

@@ -87,6 +87,7 @@ extern "C" const bool g_banjo_card_groups = false;
 #include <rex/cvar.h>
 #include <rex/logging.h>
 #include <rex/system/xthread.h>  // ssasr-nx (2026-11-27): ssasr_diag_watch_hooks
+#include <rex/runahead.h>        // the redesign table's T14
 #include <rex/trail.h>           // port 779
 
 #include <array>
@@ -112,11 +113,40 @@ static constexpr auto kTrailFans = [] {
 [[maybe_unused]] static const bool g_writes_trail = (rex::trail::GameWrites(), true);
 #endif
 #endif
+#if defined(REX_PF_RUNS) && defined(RENUT_RUNAHEAD)
+// The redesign table's T14 (tools/prefetch_ahead.py's `run` rules, rex/runahead.h): the run-ahead helper's rules, in REX_PF_RUNS' order (a
+// post carries its rule's place in it + 1).
+static constexpr auto kRunRules = [] {
+  constexpr int at[][4 + rex::runahead::Rule::kOffsets + 1] = {
+#define REX_PF_RUN_AT(site, ...) {int(std::size({__VA_ARGS__})), __VA_ARGS__},
+      REX_PF_RUNS
+#undef REX_PF_RUN_AT
+  };
+  std::array<rex::runahead::Rule, std::size(at)> rules{};
+  static_assert(std::size(at) <= rex::runahead::Rule::kMost);
+  for (size_t k = 0; k < std::size(at); ++k) {
+    rex::runahead::Rule& r = rules[k];
+    const int n = at[k][0];
+    if (n < 5 || n - 4 > int(rex::runahead::Rule::kOffsets)) throw "a run rule with no offset or too many";
+    r.step = at[k][1], r.count = uint16_t(at[k][2]), r.skip = uint16_t(at[k][3]), r.mode = uint8_t(at[k][4]), r.offsets = uint8_t(n - 4);
+    for (int o = 0; o < n - 4; ++o) r.off[o] = int16_t(at[k][5 + o]);
+  }
+  return rules;
+}();
+[[maybe_unused]] static const bool g_runahead_rules = (rex::runahead::Rules(kRunRules.data(), uint32_t(kRunRules.size())), true);
+#endif
 
 #include "cpu/banjo_enhancements.h"
 #include "me/me_verify.h"
 
+#if defined(RENUT_HOT_NATIVES_O3)  // (2026-12-16) the hand-written natives at -O3 whatever the hot units' options (CMake RENUT_HOT_NATIVES_O3)
+#pragma GCC push_options
+#pragma GCC optimize("O3", "tree-pre")
+#endif
 #include "cpu/hot/banjo_hand_natives.h"  // the hand-written natives the copies ask first (hot/hand.txt)
+#if defined(RENUT_HOT_NATIVES_O3)
+#pragma GCC pop_options
+#endif
 #include "cpu/hot/banjo_merged_loads.h"  // port 438: the merged vector loads' helpers (and their PC check)
 // Game-code idea 4 (2026-12-09): the hand-picked copies mark their store cards per run of stores to a page, as the
 // bulk shards do (cpu/banjo_hot_card_runs.h; CMake RENUT_HAND_CARD_RUNS, on with SASRT_HOT_CARD_RUNS). They are
@@ -434,6 +464,29 @@ void Checked(bool same, uint32_t e1) {
 }  // namespace banjo::hot::merged_loads
 #endif
 
+// Port of the SDK library natives of Project Gotham Racing 4 (tools/port_natives.py; cpu/hot/sdk/katamari_sdk_natives.h): their
+// group switch, a bit a group, set = off: 1 C runtime, 2 maths, 4 printf, 8 XAudio sample loops, 16 XAudio glue, 32 Direct3D-side.
+// The word is read at the first call of any of them (banjo_cpu_enhancements off turns them all off, as the other natives). The
+// whole set is also a build switch: CMake RENUT_KATAMARI_SDK_NATIVES.
+REXCVAR_DEFINE_INT32(katamari_sdk_natives_off, 0, "Katamari/Enhancements",
+                     "The XDK library natives ported from Project Gotham Racing 4 (C runtime, XAudio, XAudio2 / XMA, Direct3D's "
+                     "XGraphics: the functions that are the same instructions in this game), switched off a group a bit: 1 C "
+                     "runtime, 2 maths, 4 printf and parsing, 8 XAudio sample loops, 16 XAudio glue, 32 Direct3D-side (63: all). "
+                     "Checked by the guards of the hooks that contain them")
+    .lifecycle(rex::cvar::Lifecycle::kInitOnly);
+namespace banjo::renut_gpu {
+int g_katamari_sdk_off = -1;  // -1: not read yet
+int KatamariSdkInit() {
+  int word = int(REXCVAR_GET(katamari_sdk_natives_off)) & 63;
+  if (!banjo::EnhancementActive(banjo::EnhancementGroup::kCpu, true)) word = 63;
+  if (g_katamari_sdk_off < 0) {
+    g_katamari_sdk_off = word;
+    REXLOG_INFO("[hot] SDK library natives ported from PGR4 (katamari_sdk_natives_off): groups off {:#x}", word);
+  }
+  return g_katamari_sdk_off;
+}
+}  // namespace banjo::renut_gpu
+
 namespace banjo::hand {
 
 uint8_t g_state[kNatives] = {};
@@ -739,6 +792,12 @@ void WriteCounts() {
 }
 
 }  // namespace
+
+// pgr4-nx (2026-12-16; blur-nx 2026-11-16): banjo_hot_guest.h. The natives the guard cannot compare decline while a guarded
+// call runs on this thread, so the guard compares the exact copy with the original and they run only outside the compares.
+#if BANJO_HOT_GUARD_FORMS
+bool GuardBusy() noexcept { return Thread().depth != 0; }
+#endif
 
 Hook::Hook(const char* name_, const char* key_, PPCFunc* orig_, void (*native_)(PPCContext&, uint8_t*),
            void (*native_logged_)(PPCContext&, uint8_t*, Logged&),

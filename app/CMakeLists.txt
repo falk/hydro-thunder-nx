@@ -330,6 +330,59 @@ option(RENUT_SILENT_STORES "Stores that mostly change nothing: compared first (e
 if(NOT RENUT_SILENT_STORES)
     add_compile_definitions(REX_SILENT_STORES_OFF)
 endif()
+#   - RENUT_TRAIL_SHORT_WRITE (port 801, 2026-12-17): the trail entry in four instructions and no branch (tools/prefetch_ahead.py,
+#     rex_pf_trail_): a thread nobody follows writes into the idle ring (sdk/src/core/trail.cpp) instead of testing a null pointer, and
+#     the rings lie on a megabyte so clearing bit 19 wraps. OFF: REX_TRAIL_CBZ, the six instructions with the test, as before.
+option(RENUT_TRAIL_SHORT_WRITE "The trail entry without the null test (port 801); OFF: the test, as before" ON)
+if(NOT RENUT_TRAIL_SHORT_WRITE)
+    add_compile_definitions(REX_TRAIL_CBZ)
+endif()
+#   - RENUT_KATAMARI_SDK_NATIVES (2026-12-17, tools/port_natives.py): the XDK library natives of Project Gotham Racing 4 (C runtime,
+#     XAudio, XAudio2 / XMA, Direct3D's XGraphics) ported for the functions that are the same instructions here
+#     (app/src/cpu/hot/sdk/katamari_sdk_*_natives.h; their hand.txt lines come last). OFF: none of the headers is included, the
+#     wrappers decline and the recompiled originals run. Run time: toml key katamari_sdk_natives_off, a bit a group.
+option(RENUT_KATAMARI_SDK_NATIVES "The SDK library natives ported from PGR4 (tools/port_natives.py); OFF: not included" OFF)
+if(RENUT_KATAMARI_SDK_NATIVES)
+    add_compile_definitions(RENUT_KATAMARI_SDK_NATIVES=1)
+endif()
+#   - RENUT_PREFETCH_AB (port 798): a measurement build: the rule groups of app/src/cpu/hot/prefetch_ab.txt switched off and on
+#     by the in-run A/B (targets 630 to 639, banjo_renut_ab_targets). A test of a global before each grouped rule; OFF: none.
+option(RENUT_PREFETCH_AB "Measurement build: the prefetch rule groups follow the in-run A/B (targets 630-639)" OFF)
+if(RENUT_PREFETCH_AB)
+    add_compile_definitions(RENUT_PREFETCH_AB)
+endif()
+#   - RENUT_PREFETCH_FAR (2026-12-16, a measurement of the memory model): the rules' far offsets (into the L2 only, pldl2keep).
+#     OFF: those left out (RENUT_PREFETCH_NO_FAR; the near offsets and the trail as they are). The P7 groups with far offsets
+#     (g1, g3, g4, g5) gained nothing on the console, where the model says the far offsets are 11 % of the main thread.
+option(RENUT_PREFETCH_FAR "The prefetch rules' far offsets (pldl2keep); OFF: left out, a measurement" ON)
+if(NOT RENUT_PREFETCH_FAR)
+    add_compile_definitions(RENUT_PREFETCH_NO_FAR)
+endif()
+#   - RENUT_RUNAHEAD (the redesign table's T14, 2026-12-17; ON at the user's word, 2026-12-18: "I want t14 on by default"; an existing
+#     build folder keeps its cached value: cmake -DRENUT_RUNAHEAD=ON <folder>): a game's `run` prefetch rules post where
+#     their loop is into a ring, and a helper thread on core 3 asks for the entries ahead of it (rex/runahead.h, sdk/src/core/runahead.cpp;
+#     the cvar memory_runahead turns the helper on). OFF: the posts are not there at all.
+option(RENUT_RUNAHEAD "Switch: the run-ahead helper's posts at a game's `run` rules (T14; exact: prefetches only)" ON)
+if(RENUT_RUNAHEAD)
+    add_compile_definitions(RENUT_RUNAHEAD)
+endif()
+#   - RENUT_RUNAHEAD_AB_POSTS (2026-12-18, a measurement build): no post while the in-run A/B has target 660 off, so the A/B weighs the
+#     whole of T14 (the posts and the helper's asks) against nothing in one run (a load and a branch a post in both halves).
+option(RENUT_RUNAHEAD_AB_POSTS "Measurement build: the run-ahead posts follow the in-run A/B's target 660" OFF)
+if(RENUT_RUNAHEAD AND RENUT_RUNAHEAD_AB_POSTS)
+    add_compile_definitions(RENUT_RUNAHEAD_AB_POSTS)
+endif()
+#   - RENUT_HAND_B16_NEON / RENUT_HAND_B16_AB (the redesign table's T4, 2026-12-18): Katamari's hand natives move 16 bytes at a time
+#     through a NEON q register instead of an inline memcpy (app/src/cpu/hot/banjo_hand_natives.h, detail::WithB16). _AB, a
+#     measurement build: the NEON form except in the off half of the in-run A/B's target 662. Both OFF: the memcpy form, as before.
+option(RENUT_HAND_B16_NEON "Katamari's hand natives: 16-byte moves through NEON q registers (T4)" OFF)
+option(RENUT_HAND_B16_AB "Measurement build: the T4 form follows the in-run A/B's target 662" OFF)
+if(RENUT_HAND_B16_NEON)
+    add_compile_definitions(RENUT_HAND_B16_NEON)
+endif()
+if(RENUT_HAND_B16_AB)
+    add_compile_definitions(RENUT_HAND_B16_AB)
+endif()
 option(RENUT_PREFETCH_AHEAD_L2 "RENUT_PREFETCH_AHEAD's lines into the L2 cache only" OFF)
 if(RENUT_PREFETCH_AHEAD_L2)
     add_compile_definitions(RENUT_PREFETCH_AHEAD_L2)
@@ -466,6 +519,29 @@ foreach(_shard RANGE 0 ${_banjo_hot_last_shard})
     endif()
     list(APPEND BANJO_HOT_SHARD_FILES src/cpu/banjo_hot_shard_${_shard}.cpp)
 endforeach()
+# renut-ultimate (2026-12-16, the codegen predictor's flag sweep; the user's OK for flags on the hot units that keep results
+# exact): options after the build's own for the hot units alone (banjo_hot_guest.cpp and its shards), e.g. -O2. The predictor
+# put -O2 at main -1.4 %, draw -1.7 % against -O3 (in copies of tens of thousands of instructions -O3's extra loop work costs
+# instructions and registers). Empty (the default): as before.
+set(RENUT_HOT_OPT "" CACHE STRING "Extra options for the hot units after the build's own (e.g. -O2); empty: none")
+# The hand-written natives keep -O3 whatever RENUT_HOT_OPT says (a #pragma GCC optimize region around their header): on the console
+# -O2 made Beautiful Katamari's n_82277E70::Registers 40 % dearer (9.4 -> 13.3 % of the main thread), while the generated copies
+# got a little cheaper. OFF: the natives take the units' options.
+option(RENUT_HOT_NATIVES_O3 "The hand-written natives at -O3 whatever the hot units' options" OFF)
+if(RENUT_HOT_NATIVES_O3)
+    add_compile_definitions(RENUT_HOT_NATIVES_O3)
+endif()
+# Port 800: app/src/cpu/hot/banjo_hot_opt.inc, a game's own roots at other options (an optimize attribute a root, GCC only; Beautiful
+# Katamari's: its job threads' 267 roots at -O2 -fno-tree-pre, on the console all threads -2.5 % of CPU). OFF: no list.
+option(RENUT_HOT_OPT_ROOTS "The hot roots of app/src/cpu/hot/banjo_hot_opt.inc at the options it gives them" OFF)
+if(NOT RENUT_HOT_OPT_ROOTS)
+    add_compile_definitions(RENUT_HOT_OPT_ROOTS_OFF)
+endif()
+if(NOT RENUT_HOT_OPT STREQUAL "")
+    separate_arguments(_renut_hot_opt UNIX_COMMAND "${RENUT_HOT_OPT}")
+    set_source_files_properties(src/cpu/banjo_hot_guest.cpp ${BANJO_HOT_SHARD_FILES} PROPERTIES COMPILE_OPTIONS "${_renut_hot_opt}")
+    message(STATUS "hot units: ${RENUT_HOT_OPT}")
+endif()
 
 set(RENUT_SOURCES
     src/main.cpp
@@ -548,10 +624,18 @@ else()
     set(RENUT_BUILD_KIND "pc")
 endif()
 set(RENUT_BUILD_STAMP_DIR "${CMAKE_CURRENT_BINARY_DIR}/build_stamp")
+# Port 936 (mua2-nx): the stamp names the last commit that changed code (docs and the NRO's icon and version left out), so a docs-only
+# commit relinks nothing. OFF: the stamp is HEAD and any uncommitted edit, as before.
+option(RENUT_BUILD_STAMP_CODE_ONLY "Build stamp = the last commit that changed code (docs, *.md, icons and nro_version.cmake left out)" ON)
+if(RENUT_BUILD_STAMP_CODE_ONLY)
+    set(RENUT_BUILD_STAMP_CODE_ONLY_VALUE 1)
+else()
+    set(RENUT_BUILD_STAMP_CODE_ONLY_VALUE 0)
+endif()
 add_custom_target(renut_build_stamp
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${RENUT_BUILD_STAMP_DIR}"
     COMMAND "${CMAKE_COMMAND}" "-DOUT=${RENUT_BUILD_STAMP_DIR}/build_stamp.h" "-DROOT=${CMAKE_CURRENT_SOURCE_DIR}/.."
-            "-DKIND=${RENUT_BUILD_KIND}" "-DNAME=${RENUT_GAME_NAME}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/build_stamp.cmake"
+            "-DKIND=${RENUT_BUILD_KIND}" "-DNAME=${RENUT_GAME_NAME}" "-DCODE_ONLY=${RENUT_BUILD_STAMP_CODE_ONLY_VALUE}" -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/build_stamp.cmake"
     BYPRODUCTS "${RENUT_BUILD_STAMP_DIR}/build_stamp.h"
     VERBATIM)
 add_dependencies(renut renut_build_stamp)
@@ -571,7 +655,7 @@ endif()
 # banjo-nx (2026-10-17): Ryujinx starts NROs without argv[0]; the SDK then takes the NRO's usual place on the SD
 # (sdk/src/core/filesystem_posix.cpp). A console's hbloader always passes the path, so nothing changes there.
 if(REXGLUE_PLATFORM_SWITCH AND TARGET rexcore)
-    target_compile_definitions(rexcore PRIVATE REX_SWITCH_FALLBACK_EXE="/switch/hydro-thunder-nx/hydro-thunder-nx.nro")
+    target_compile_definitions(rexcore PRIVATE REX_GM_SELF_HANDLE=1 REX_SWITCH_FALLBACK_EXE="/switch/hydro-thunder-nx/hydro-thunder-nx.nro")
 endif()
 
 # banjo-nx (2026-10-16): Renut's Direct3D-level renderer as a second renderer, chosen at boot (banjo_renderer = "renut";
@@ -721,6 +805,26 @@ option(SASRT_HOT_MERGED_STORES "Localized copies: merged unaligned vector stores
 option(SASRT_HOT_LR_ELIDE "The bulk copies (every shard): the link register's dead moves left out (REX_LR_MOVES_ELIDE)" OFF)
 option(SASRT_HOT_PREFETCH "Localized copies: a prefetch after a loop's next-pointer load (REX_PREFETCH_GUEST)" ON)
 option(SASRT_HOT_CARD_RUNS "The bulk copies (every shard): store cards marked per run of stores to a page" ON)
+# Port 914 (evil_within-nx dbd9f88a): the renderer's fast-pipeline table (a draw's pipeline found again by its hot key
+# from one frame to the next; renut_engine/gpu/render/draw.cpp kFastPipelines, in the banjo_renut_gpu target). 4096 = the
+# base's size (an entry is about 320 bytes: 4096 -> 1.3 MB of the heap, 16384 -> 5 MB). A scene with more than 4096
+# different pipelines a frame evicts them (the evil_within-nx peer uses 16384). A power of two, 512..65536; anything
+# else is refused (the default stays).
+set(RENUT_FAST_PIPELINES "4096" CACHE STRING "Renderer: entries of the fast-pipeline table (a power of two, 512..65536)")
+set(_fp_ok OFF)
+if(RENUT_FAST_PIPELINES MATCHES "^[0-9]+$" AND RENUT_FAST_PIPELINES GREATER_EQUAL 512 AND RENUT_FAST_PIPELINES LESS_EQUAL 65536)
+    math(EXPR _fp_bits "${RENUT_FAST_PIPELINES} & (${RENUT_FAST_PIPELINES} - 1)")
+    if(_fp_bits EQUAL 0)
+        set(_fp_ok ON)
+    endif()
+endif()
+if(_fp_ok)
+    if(NOT RENUT_FAST_PIPELINES EQUAL 4096 AND TARGET banjo_renut_gpu)
+        target_compile_definitions(banjo_renut_gpu PRIVATE RENUT_FAST_PIPELINES=${RENUT_FAST_PIPELINES})
+    endif()
+else()
+    message(WARNING "RENUT_FAST_PIPELINES=${RENUT_FAST_PIPELINES} is not a power of two from 512 to 65536: 4096 is used")
+endif()
 if(NOT SASRT_HOT_MERGED_STORES)
     target_compile_definitions(renut PRIVATE SASRT_HOT_MERGED_STORES_OFF)
 endif()
@@ -1439,13 +1543,19 @@ if(REXGLUE_PLATFORM_SWITCH)
         set(_nxv_out "${CMAKE_CURRENT_BINARY_DIR}/nxvideo")
         file(MAKE_DIRECTORY "${_nxv_out}")
         set(_nxv_keep)
+        # Port 919: a libnx given as LIBNX_ROOT (the toolchain checks the same two files) is searched first.
+        set(_nxv_libnx_inc)
+        if(NOT "${LIBNX_ROOT}" STREQUAL "" AND NOT "${LIBNX_ROOT}" STREQUAL "${DEVKITPRO}/libnx"
+           AND EXISTS "${LIBNX_ROOT}/switch.specs" AND EXISTS "${LIBNX_ROOT}/lib/libnx.a")
+            set(_nxv_libnx_inc "-I${LIBNX_ROOT}/include")
+        endif()
         foreach(_s nxv_open nxv_decode nxv_flush nxv_close nxv_is_hw nxv_version nxv_stats nxv_options)
             list(APPEND _nxv_keep "--keep-global-symbol=${_s}")
         endforeach()
         add_custom_command(OUTPUT "${_nxv_out}/nxvideo.o"
             COMMAND "${CMAKE_C_COMPILER}" -O2 -ffunction-sections -fdata-sections -march=armv8-a+crc+crypto
                     -mtune=cortex-a57 -mtp=soft -ftls-model=local-exec -fPIE -D__SWITCH__ -DNX -D_GNU_SOURCE
-                    "-I${_nxv_pl}/include" "-I${DEVKITPRO}/libnx/include" -c "${_nxv_src}/nxvideo.c" -o "${_nxv_out}/shim.o"
+                    "-I${_nxv_pl}/include" ${_nxv_libnx_inc} "-I${DEVKITPRO}/libnx/include" -c "${_nxv_src}/nxvideo.c" -o "${_nxv_out}/shim.o"
             COMMAND "${CMAKE_LINKER}" -r -o "${_nxv_out}/full.o" "${_nxv_out}/shim.o"
                     --start-group "${_nxv_pl}/lib/libavcodec.a" "${_nxv_pl}/lib/libavutil.a" --end-group
             COMMAND "${CMAKE_OBJCOPY}" ${_nxv_keep} "${_nxv_out}/full.o" "${_nxv_out}/nxvideo.o"
@@ -1590,7 +1700,16 @@ if(REXGLUE_PLATFORM_SWITCH)
             if(NOT _renut_hot_result EQUAL 0)
                 message(FATAL_ERROR "RENUT_HOT_DATA: ${_renut_hot_text}")
             endif()
-            string(REPLACE "${CMAKE_MATCH_0}" "-T ${_renut_hot_out}" _renut_specs "${_renut_specs}")
+            # Port 825 (tekken6-nx, 2026-12-14): a build folder with a space in its path ("S:/Proyectos/Tekken 6/...") split the
+            # specs' -T argument and ld read "S:/Proyectos/Tekken" as a script. The link runs in the build folder, so such a
+            # path is given by its name alone. RENUT_HOT_LD_BY_NAME=OFF: always the full path, as before. A path without a
+            # space is never changed.
+            option(RENUT_HOT_LD_BY_NAME "Switch: switch-hot.ld by name in switch.specs when the build folder's path has a space" ON)
+            set(_renut_hot_ref "${_renut_hot_out}")
+            if(RENUT_HOT_LD_BY_NAME AND _renut_hot_out MATCHES " ")
+                set(_renut_hot_ref "switch-hot.ld")
+            endif()
+            string(REPLACE "${CMAKE_MATCH_0}" "-T ${_renut_hot_ref}" _renut_specs "${_renut_specs}")
             file(WRITE "${CMAKE_BINARY_DIR}/switch.specs" "${_renut_specs}")
             set_property(TARGET renut APPEND PROPERTY LINK_DEPENDS "${_renut_hot_out}")
             set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/config/hot_data.txt")

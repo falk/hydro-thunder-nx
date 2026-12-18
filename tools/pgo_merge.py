@@ -41,7 +41,13 @@ TOOL = ('C:/devkitPro/devkitA64/bin/aarch64-none-elf-gcov-tool.exe'
 def source_root_hash(root):
     """Port 753: the sources' folder as CMake writes it (forward slashes, the drive's letter in upper case), hashed: a
     profile fits only a build at that path, and the path itself is nobody's business in a public repository."""
-    root = os.path.abspath(root).replace('\\', '/').rstrip('/')
+    # A Windows profile may be inspected on a Linux build host.
+    if len(root) >= 3 and root[1] == ':' and root[2] in '/\\':
+        import ntpath
+        root = ntpath.normpath(root)
+    else:
+        root = os.path.abspath(root)
+    root = root.replace('\\', '/').rstrip('/')
     return hashlib.sha256((root[:1].upper() + root[1:]).encode('utf-8')).hexdigest()
 
 
