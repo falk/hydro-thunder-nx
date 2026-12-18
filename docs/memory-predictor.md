@@ -1,9 +1,6 @@
 # The memory predictor: fetching a game's data before it asks
 
-A guide for any port of the base: what the predictor is, what it is worth, how to make a game's own rules for it, what it
-costs, and what has been tried and lost. The short form of the steps is in both prompts
-([porting](porting-a-360-game-prompt.md), [rebasing](rebasing-a-port-prompt.md)); the numbers behind it are in
-[game-code-ideas.md](game-code-ideas.md), batch 3.
+This guide covers how to choose prefetch rules for a game and measure their effect on memory stalls.
 
 Not to be confused with the [shader variant predictor](shader-variant-predictor.md), which is about shaders.
 
@@ -220,7 +217,7 @@ inside a loop that walks an array: the load's address and the rule's number go i
 trail write's four instructions), and a helper thread on core 3 (`sdk/src/core/runahead.cpp`, `rex/runahead.h`) reads the ring and asks
 for the entries `skip` to `skip + count` further on; in mode 1 it reads each entry as a guest pointer (the fault-safe peek) and asks for
 the lines at the rule's offsets behind it, into the shared L2. Beautiful Katamari has 39 such rules. CMake `RENUT_RUNAHEAD` (ON) and
-`memory_runahead` (true): on at the user's word (2026-12-18); a game without `run` rules has no helper.
+`memory_runahead` (true): enabled by default in the upstream base. A game without `run` rules has no helper.
 
 How it was made cheap (the console's profile of the first form: 22.4 % of core 3, 89,000 wakes a second, most of its loads on its own
 slot table):
@@ -286,7 +283,7 @@ hour, nearly all of it the machine's.
 - `GEN`: `app/generated` after `tools/post_codegen.py`, the one the next step builds. A recording names lines of exactly these files,
   so it is worthless without them. Both tools below stop with "not the generated code the ... was built from" when they get another tree.
 
-**3. Build the recorder:** a PC build ([building.md](building.md)) in a folder of its own, with `-DRENUT_MISS_CENSUS=ON`.
+**3. Build the recorder:** a PC build ([building.md](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base/blob/14672d476db11053325eb9e36fa16c37fe98e01c/docs/building.md)) in a folder of its own, with `-DRENUT_MISS_CENSUS=ON`.
 
 **4. Record.** Run it with `--banjo_cpu_enhancements=false` (the optimised copies are not recorded) and go to a busy place, the ones this port measures.
 It runs at a few frames a second. Then, in the program's folder:
@@ -347,7 +344,7 @@ Make them again for another title update, or when the port's busy places have ch
 
 ## Fitting it to a game's patterns
 
-**Every game needs this, not only the search** (the user, 2026-12-13). The search can only take what the kinds of rule reach, and those were
+**Every game needs this, not only the search**. The search can only take what the kinds of rule reach, and those were
 made for Katamari's lists and arrays. Katamari's search took 24 % off its game threads in the model; the first round of PGR4's, the second game,
 took 4 % (PGR4 waits less to begin with, 26 % of its main thread's time against 43 %, but most of that was left). So look at what is left, change the predictor to match how this game's code walks its data, and go round again until as many of the
 waits are gone as can be.

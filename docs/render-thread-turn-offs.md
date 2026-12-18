@@ -81,10 +81,7 @@ has `BANJO_SWITCH_DIAG_CENSUS` ON (port 236): their checks cost the render threa
   `banjo_renut_draw_counts` = false turns them off for a measured run: those lines show zeros, the in-run A/B keeps
   its per-draw figures (banjo-nx: 0.24 us a draw of N&B's render thread).
 
-## For the porting prompt
-
-[porting-a-360-game-prompt.md](porting-a-360-game-prompt.md)'s step for `ultimate_renut_replay_inherit_same`,
-`sasrt_gpu_skip_inert_draws` and `banjo_renut_tags_check` (port 177) has these two as well (2026-11-20):
+## Additional counters and cache checks
 
 - `banjo_renut_stream_redeem` (true): no "made cacheable again" line over whole gameplay sessions: false.
 - `switch_perf_count_calls` (true): false in the player's toml.

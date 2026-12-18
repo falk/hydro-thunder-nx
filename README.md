@@ -42,9 +42,7 @@ When launched from a Sphaira forwarder (`05B9B7E2B0ED7000`), `four_core_mode = t
 ## Status
 
 - Boots, runs menus, boat select and Lake Powell races on a Switch Lite (3 cores, 720p handheld, 460.8 MHz GPU) with the 3D scene, planar water reflections, shadows, SSAO, screen-water effects, HUD and AMD RCAS sharpening.
-- **Performance (Switch Lite, 3 cores, PGO + LTO build)**:
-  - **Quality (30 fps)**: locked 30 fps with substantial CPU and GPU headroom (render thread ~6–7 ms/frame, GPU ~17–19 ms/frame).
-  - **Performance (Unlocked)**: ~49–51 fps mean on Lake Powell (~19.5–20.5 ms/frame), with dynamic resolution (`banjo_renut_smaa_after_ps = "80B4210AC4A9FC13"`) able to bring GPU time under 16 ms at 540 lines.
+- **Switch Lite performance** (18 December 2026). The uncapped Lake Powell opening averaged **53.62 FPS** with Docker and **53.82 FPS** with the native build. Each result covers two ten-second samples at 720p. All four samples ran without blocking shader compilation. See the [benchmark conditions and 1% lows](docs/building.md#5-switch-lite-results). The default Quality preset caps the game at 30 FPS.
 - **Audio**: Built-in XMA frame cache (`banjo_xma_frame_cache = true`, 128 MB, ~92–95% hit rate) cuts XMA decoder CPU ~5x (24% → ~4.5% of a core). Placing the guest FMOD mixer (`XT@823535B8`) off the renderer core (`0x5`) at priority `0x38` eliminates ~99.6% of full-buffer audio repeats during racing.
 - **Native ARM64/NEON hot paths**:
   - `app/src/cpu/hot/hydro_water.h`: bit-exact NEON kernels for the ocean wave spectrum, FFT butterfly, scale and slope passes (`sub_8218A6C0`, `sub_821D31B0`; verified against 100,000 randomized cases under `qemu-aarch64`).
@@ -52,6 +50,8 @@ When launched from a Sphaira forwarder (`05B9B7E2B0ED7000`), `four_core_mode = t
 - Synced with [renut_nx_ultimate_base at `14672d47`](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base/commit/14672d476db11053325eb9e36fa16c37fe98e01c). Ports 796–948 include code generation batch 8, tiled resolves, LSFG changes, MAKO and UAM patch 19.
 
 ## Building
+
+For the full shader set, add your own optional `Pack01.apf` and shader captures [before building](docs/building.md#1-game-files).
 
 The game's code is translated from your own `default.xex` at build time. This repository and the build tools contain no game code, so every build needs your copy of the game.
 
@@ -65,22 +65,9 @@ cp /path/to/your/game/default.xex /path/to/your/game/Base.apf app/assets/    # f
 docker/build.sh                                                              # -> out/hydro-thunder-nx.nro + out/deko3d_shaders.bin{,.idx}
 ```
 
-For the same shader coverage as the Lite benchmark, also put your own `Pack01.apf` in `app/assets/` and captured Xenos shader containers (`vs_<hash>.bin` and `ps_<hash>.bin`, lowercase) in `out/shader_capture/` before building. The reference package had 480 base shaders, 41 additional pack shaders and 40 from captures. Docker skips specializations for absent shaders and reports the count.
+The default build uses LTO and the bundled Docker PGO profile. The container reads the game files from a mounted directory on the host.
 
-The first run builds the `hydro-thunder-nx-builder` image (devkitPro's devkitA64 with libnx, deko3d and switch-ffmpeg, plus host build tools), compiles host `rexglue` and `XenosRecomp`, translates `default.xex` into `app/generated/`, extracts and optimizes the game's Xenos shaders into the deko3d GLSL package, precompiles generic and recorded specialized DKSH shader variants (`out/deko3d_shaders.bin` + `.idx`), and builds the Switch NRO with LTO + PGO. Later runs reuse the image and only rebuild what changed.
-
-Docker uses Switch Lite Lake Powell counts in `docker/profile/`. Training and release builds both see the checkout at `/work` so GCC can match source paths. The release build checks profile coverage on three renderer files before copying the NRO. Native builds keep their separate `pgo-inplace/` counts.
-
-To refresh the Docker profile, build with `PGO=generate docker/build.sh`, run `out/hydro-thunder-train.nro` on the console, and copy just the new `banjo_pgo_*.stream` to `out/streams/`. Start with an empty `out/training-profile/` and merge inside the builder.
-
-```sh
-docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/work" hydro-thunder-nx-builder:latest \
-  python3 tools/pgo_merge.py out/streams out/training-profile --gen-build app/out/docker-train/renut.nro
-```
-
-Replace `docker/profile/` with the merged counts and `source_root.sha256`, then build with a fresh `app/out/docker-lto/` directory. The shader list in `docker/ht-variants.txt` contains stage hashes and specialization values. The builder compiles these against the shaders extracted from your game.
-
-The image never contains the game: `default.xex` and `Base.apf` are read from your `app/assets/` folder, mounted into the container while it builds. `LTO=0 docker/build.sh` builds the faster-linking everyday NRO without LTO/PGO. `JOBS=<n>` sets the number of parallel compiles.
+See the [build guide](docs/building.md) for outputs, faster development builds, shader coverage and profile training.
 
 ### Run
 
@@ -102,8 +89,9 @@ $DEVKITPRO/tools/bin/nxlink -s -a <switch-ip> -p hydro-thunder-nx/hydro-thunder-
 | `sdk/` | ReXGlue SDK with Switch/Horizon runtime and codegen passes |
 | `tools/` | Post-codegen passes, shader package/cache builders, Switch Lite runners and tests |
 | `docker/` | The Docker build environment and `docker/build.sh` |
-| `pgo-inplace/` | Switch Lite PGO profile counts (`.gcda` only, no game code or data) |
-| `docs/` | Base documentation (port performance state lives in the Lite run logs under `out/lite/`) |
+| `pgo-inplace/` | Native build PGO counts from the Switch Lite |
+| `docker/profile/` | Switch Lite PGO counts for the Docker build at `/work` |
+| [`docs/`](docs/README.md) | Build guide, benchmark results and technical references |
 
 ## Credits
 

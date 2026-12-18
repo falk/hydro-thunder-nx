@@ -1,16 +1,13 @@
 # Hand- and machine-optimising guest functions: a guide for 360 ports on the base
 
-Written 2026-11-11 by the sasrt-nx (Sonic & All-Stars Racing Transformed) session at the user's request, for the ultimate
-base (RR6). It distils what SASRT built and measured on the console: the tools named are sasrt-nx's (most came from
-katamari-nx, banjo-nx and sa2-nx and are in the base under the same names). Numbers are SASRT's own unless said.
+This guide comes from sasrt-nx (Sonic & All-Stars Racing Transformed). The figures and tool names refer to that port unless specified.
 
-> **In the base** (added with port 81, 2026-11-11). The guide is sasrt-nx's, kept as it wrote it; where the base's names
-> differ:
+> **In the base** (added with port 81, 2026-11-11). The upstream base uses these names.
 > - `build_switch.ps1 -Final` is `tools/build_switch.bat` (everyday) and `tools/build_switch_release.bat` (the released
 >   NRO): on the Switch both build without guard forms and with the copies in place by default (ports 78 and 81).
 >   `-GuardForms` is `tools/build_switch_guard.bat` (app/out/switch-guard: hooked, with the forms) or `GUARD_FORMS=ON`;
 >   `-InPlace` is `IN_PLACE=ON` / `OFF` of build_switch.bat.
-> - `pgo_cycle.ps1 -InPlace` (out\nx-inplace, pgo-inplace/) is the three steps in [building.md](building.md): an
+> - `pgo_cycle.ps1 -InPlace` (out\nx-inplace, pgo-inplace/) is the three steps in [building.md](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base/blob/14672d476db11053325eb9e36fa16c37fe98e01c/docs/building.md): an
 >   instrumented folder, `python tools/pgo_merge.py <folder with the streams> pgo-inplace`, then
 >   build_switch_release.bat (CMake `BANJO_PGO_DIR_IN_PLACE`). `pgo/` holds the hooked form's profile.
 > - `tools/profile_breakdown.py` came to the base with port 83; the map is the build folder's own
@@ -20,7 +17,7 @@ katamari-nx, banjo-nx and sa2-nx and are in the base under the same names). Numb
 > - The base's hand natives' keys are `banjo_hand_*`, not `sasrt_hand_*`. `SASRT_LOCALIZE_LIVE_OUT`,
 >   `SASRT_LIVE_OUT_LISTS_NAMED`, `SASRT_HOT_LR_ELIDE` (OFF by default in the base, port 84), `sasrt_test_vmx_fuzz` and
 >   the in-run A/B `banjo_renut_ab_target = 70` keep their names (A/B 70 does nothing in an in-place build).
-> - Beautiful Katamari's results for in-place copies are in [ultimate-fixes.md](ultimate-fixes.md), row 81.
+> - Beautiful Katamari's results for in-place copies are in [ultimate-fixes.md](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base/blob/14672d476db11053325eb9e36fa16c37fe98e01c/docs/ultimate-fixes.md), row 81.
 > - Section 4, step 1's OBJECT libraries are in the base's LTO and PGO since port 89
 >   (`BANJO_SWITCH_SDK_OBJECT_OPT`).
 
@@ -99,7 +96,7 @@ Functions it refuses (it says why): atomics (`lwarx/stwcx`), the global lock, `s
   `off`, `key=`, `closure=`, `member=`, `inline=`.
 - Better than a profile per scene: the PGO counts you already collect record every function's execution count; a list
   from them covers scenes the stack sampler never saw. Do NOT copy everything: cold code is barely exercised by races or
-  the guard, so a bug there reaches players, for no measurable gain (the user's call on SASRT).
+  the guard, so a bug there reaches players, for no measurable gain.
 
 ### 2.3 Hooked or in place
 
@@ -134,7 +131,7 @@ hook costs is the inlining it blocks and the duplicated code.
 
 - Turn it on with `banjo_hot_guard_calls` (first N calls of each thread compared) and `banjo_hot_guard_period` (then 1 in
   P); the dense check is 4000 / 64. **Run it on the emulator (Ryujinx) or the PC, not the console**: it runs both forms of
-  every checked call and the console crawls (the user's rule). It needs a build with guard forms (non-`-Final`).
+  every checked call and the console crawls. It needs a build with guard forms (non-`-Final`).
 - Read the summary line: `N calls compared, M not comparable (stopped in both forms with the same stores before the
   stop)` (a real call ends the comparison; the stores up to it were equal), `K differed once and not when repeated`
   (another thread changed the inputs: harmless), `differences: D`. A `DIFFERENCE` line that repeats 3 passes in a row is
@@ -220,4 +217,4 @@ its reason in the docs, so nobody repeats it.
 - [ ] Native written from the copy's text, 360 semantics kept, the VMX macros used, every written register in `exact=`.
 - [ ] Key added; `hand.txt` line with the evidence; decline reasons recorded for the others.
 - [ ] Post-codegen run, PGO cycle, guard on the emulator (0 repeating differences), console race with stack samples.
-- [ ] Before/after numbers with the noise stated; a handoff to the base if it is universal.
+- [ ] Before/after numbers with the noise stated.

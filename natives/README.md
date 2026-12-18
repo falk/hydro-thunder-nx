@@ -4,8 +4,7 @@ Every hand-written native of the ports made from this base and of the ports arou
 game replaced by C++ written for the Switch's CPU. 1613 natives from 29 games, 1417 of them of XDK library code (the C
 runtime, Direct3D, XAudio2) that every game links, 196 of the games' own code.
 
-**This is a reference library. Nothing in this folder is built.** The natives in use are in the port's own
-`app/src/cpu/hot`; the base's are Katamari's, with the natives its shared header already carries.
+**This is a reference library. Nothing in this folder is built.** Hydro Thunder uses the implementations in [`app/src/cpu/hot`](../app/src/cpu/hot/).
 
 ## Find what your game can use
 
@@ -1003,19 +1002,19 @@ What each one does; natives.csv has the registers and the evidence.
 
 | Address | What | Code |
 |---|---|---|
-| 822BFEA8 | Main XThread, 5 [16]: world-to-screen projection; user's request | - |
-| 822C18E0 | Main XThread, 4 [12]: six frustum planes of a matrix; user's request | banjo_hand_natives.h |
-| 822C2198 | Main XThread, 14: twelve-plane test; user's request | banjo_hand_natives.h |
+| 822BFEA8 | Main XThread, 5 [16]: world-to-screen projection | - |
+| 822C18E0 | Main XThread, 4 [12]: six frustum planes of a matrix | banjo_hand_natives.h |
+| 822C2198 | Main XThread, 14: twelve-plane test | banjo_hand_natives.h |
 | 822C2278 | Main XThread, 131 (11 % of it in the front end): six-plane test; removable: the planes reloaded and byte-sw... | banjo_hand_natives.h |
 | 822C31D0 | Main XThread, 4: 4x4 copy with its w column made (0, 0, 0, 1); removable: each lane through a stack slot an... | banjo_hand_natives.h |
-| 82343198 | Main XThread, 3: a texture stage's filter setter; user's request | banjo_hand_natives.h |
-| 82343348 | Main XThread, 3: its other filter; user's request | banjo_hand_natives.h |
-| 823C64A0 | Main XThread, 24: per-slot table refresh; user's request | - |
-| 824B1BC8 | XT@828A05F8, 12 [20]: constraint solver passes; user's request | - |
+| 82343198 | Main XThread, 3: a texture stage's filter setter | banjo_hand_natives.h |
+| 82343348 | Main XThread, 3: its other filter | banjo_hand_natives.h |
+| 823C64A0 | Main XThread, 24: per-slot table refresh | - |
+| 824B1BC8 | XT@828A05F8, 12 [20]: constraint solver passes | - |
 | 826A4B88 | e50 race, the audio threads about 45 (inside n_82801120 24, n_82805820 15, n_827EB728 / n_827EC6E0 5) and m... | pgr4_hand_audio2.h |
 | 826A50F0 | XT@82938C60, 5 [51]: the game's VMX memset; removable: a card check per store and the line loops -> one fil... | banjo_hand_natives.h |
-| 826E1EB8 | Main XThread, 18: unaligned 4x4 product; user's request | banjo_hand_natives.h |
-| 826E2048 | Main XThread, 6 [25]: unaligned 4x4 transpose; user's request | banjo_hand_natives.h |
+| 826E1EB8 | Main XThread, 18: unaligned 4x4 product | banjo_hand_natives.h |
+| 826E2048 | Main XThread, 6 [25]: unaligned 4x4 transpose | banjo_hand_natives.h |
 | 827E35D0 | e50 race, XT@827FF688, 61 inside the node copy n_827E5CD0 (2.1 % of the thread), on the reloads after each... | pgr4_hand_audio.h |
 | 827E3878 | XT@827FF688, 7 [158]: 1 KB add; removable: a card check per 16-byte store | banjo_hand_natives.h |
 | 827E3AC0 | XT@827FF688, 11 [250]: 1 KB multiply-add; removable: a card check per 16-byte store | banjo_hand_natives.h |
@@ -1029,10 +1028,10 @@ What each one does; natives.csv has the registers and the evidence.
 | 82816A40 | e50 race, XT@827FF688, 31 (its in-place symbol): 22 in its 5 KB clear, the KB address and number stored to... | pgr4_hand_audio3.h |
 | 82817EA0 | XT@827FF688, 11: one-pole audio filter; removable: a guard note per float store; the filter chain stays | banjo_hand_natives.h |
 | 82818178 | e50 race, XT@827FF688, 30 (its in-place symbol): 9 of the 28 in its 32-sample loop on the eight vector stor... | pgr4_hand_audio2.h |
-| 82855030 | Main XThread, 17: 112-byte record update; user's request | banjo_hand_natives.h |
-| 828550E8 | Main XThread, 15: record integration step; user's request | banjo_hand_natives.h |
-| 828551B8 | Main XThread, 127 (3.3-4.4 % of it in the races): distance constraints; user's request (the estimates' exac... | banjo_hand_natives.h |
-| 828CCA40 | XT@828A05F8, 3 [6]: red-black tree iterator step; user's request (pointer chasing) | banjo_hand_natives.h |
+| 82855030 | Main XThread, 17: 112-byte record update | banjo_hand_natives.h |
+| 828550E8 | Main XThread, 15: record integration step | banjo_hand_natives.h |
+| 828551B8 | Main XThread, 127 (3.3-4.4 % of it in the races): distance constraints (the estimates' exac... | banjo_hand_natives.h |
+| 828CCA40 | XT@828A05F8, 3 [6]: red-black tree iterator step (pointer chasing) | banjo_hand_natives.h |
 | 828D8CA0 | XT@8291DA20, 27 [427]: byte fill; removable: a card check per byte / word store, byte and word loops -> one... | banjo_hand_natives.h |
 
 </details>

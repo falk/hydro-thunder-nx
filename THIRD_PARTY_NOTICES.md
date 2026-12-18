@@ -1,5 +1,7 @@
 # Third-party notices
 
+The following notices are from the upstream ReNuT base.
+
 This port is built on the work of other projects. Their licenses apply to their code and to the parts of this repository
 derived from it. New code written for this port is copyright (c) 2026 ChanseyIsTheBest and is under the license of the
 folder it is in (see below).
@@ -25,15 +27,15 @@ folder it is in (see below).
 | [Project G.E.C.K.](https://github.com/robzilla10001/Project_G.E.C.K.) by robzilla10001 | Fixes to this base's own files, from its overlay (ports 739, 740, 743, 747 and 748); early depth for listed shaders and the drawn multisampled resolve with its two shaders (ports 751 and 752); one idea written anew (port 746). Used with its author's permission | Its own files AGPL-3.0, used here by permission; the rest GPL-3.0 and, in the SDK, BSD-3-Clause |
 | [blacklight_reswitch](https://github.com/lemasterxar5/blacklight_reswitch) by lemasterxar5 | Its hand-written natives in `natives/blacklight`. `natives/` also lists the natives of [F3NX](https://github.com/YottaImoto/F3NX) by YottaImoto and [nier-nx](https://github.com/LoLrD/nier-nx) by LoLrD, whose code is this base's own (port 754) | GPL-3.0 |
 
-Ports 471-477 (2026-12-01) are this repository's own code after ideas from these ports (GPL-3.0; no code taken): VasilkovND's ds2-nx, ramonDias07's Budokai3-nx, VibePorter's Dunwall, malinkin-s's naruto-rise-of-a-ninja-nx, ipungsx's condemnedCOx360-Port-Switch and Thorhax's usf4-nx; docs/ultimate-fixes.md credits each.
+Ports 471-477 (2026-12-01) are this repository's own code after ideas from these ports (GPL-3.0; no code taken): VasilkovND's ds2-nx, ramonDias07's Budokai3-nx, VibePorter's Dunwall, malinkin-s's naruto-rise-of-a-ninja-nx, ipungsx's condemnedCOx360-Port-Switch and Thorhax's usf4-nx. The [upstream attribution table](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base/blob/14672d476db11053325eb9e36fa16c37fe98e01c/docs/ultimate-fixes.md) credits each.
 
-Ports 481-483 (2026-12-02) take their changes from BanhMi93P's sleeping-dogs-nx v1.0.4 / v1.0.5 (GPL-3.0), as earlier rows did from its v1.0.3 (ports 399-402, 414, 417-419); docs/ultimate-fixes.md credits each.
+Ports 481-483 (2026-12-02) take their changes from BanhMi93P's sleeping-dogs-nx v1.0.4 / v1.0.5 (GPL-3.0), as earlier rows did from its v1.0.3 (ports 399-402, 414, 417-419). The [upstream attribution table](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base/blob/14672d476db11053325eb9e36fa16c37fe98e01c/docs/ultimate-fixes.md) credits each.
 
-Ports 484-504 (2026-12-02) take their changes from pgr3-nx (Project Gotham Racing 3's Switch port, GPL-3.0), 489's title playlist player from hexic2-nx (Hexic 2's); docs/ultimate-fixes.md credits each.
+Ports 484-504 (2026-12-02) take their changes from pgr3-nx (Project Gotham Racing 3's Switch port, GPL-3.0), 489's title playlist player from hexic2-nx (Hexic 2's). The [upstream attribution table](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base/blob/14672d476db11053325eb9e36fa16c37fe98e01c/docs/ultimate-fixes.md) credits each.
 
-Ports 505-508 (2026-12-02) take their changes from BanhMi93P's dmc_devil-nx v1.0.1 (GPL-3.0; 507 is Gears-NX's, through it), as ports 338-357 did from its v1.0.0; docs/ultimate-fixes.md credits each.
+Ports 505-508 (2026-12-02) take their changes from BanhMi93P's dmc_devil-nx v1.0.1 (GPL-3.0; 507 is Gears-NX's, through it), as ports 338-357 did from its v1.0.0. The [upstream attribution table](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base/blob/14672d476db11053325eb9e36fa16c37fe98e01c/docs/ultimate-fixes.md) credits each.
 
-Ports 509-510 (2026-12-02) take their changes from ssasr-nx (Sonic & SEGA All-Stars Racing's Switch port, GPL-3.0), and the installer's matching commit from ssasr-nx-installer; docs/ultimate-fixes.md credits each.
+Ports 509-510 (2026-12-02) take their changes from ssasr-nx (Sonic & SEGA All-Stars Racing's Switch port, GPL-3.0), and the installer's matching commit from ssasr-nx-installer. The [upstream attribution table](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base/blob/14672d476db11053325eb9e36fa16c37fe98e01c/docs/ultimate-fixes.md) credits each.
 
 The Horizon (Switch) layer added to `sdk/` is under the SDK's BSD-3-Clause license, and the changes in `shaders/` and
 `app/thirdparty/reblue-XenosRecomp` under XenosRecomp's MIT license, so they can be reused by other ports. The rest of
@@ -94,14 +96,16 @@ Catch2 (BSL-1.0).
 Everything needed to rebuild and relink the NRO with a modified version of either library is in this repository and in
 [docs/building.md](docs/building.md).
 
-## The installer page
+## Upstream Katamari installer
 
-The installer page is its own repository, [katamari-nx-installer](https://github.com/ChanseyIsTheBest/katamari-nx-installer).
+The upstream base uses a separate installer, [katamari-nx-installer](https://github.com/ChanseyIsTheBest/katamari-nx-installer).
 Its WebAssembly shader translator is built from `app/thirdparty/reblue-XenosRecomp` and `tools/renut_hlsl_frontend.cpp` of
-this repository (with [Emscripten](https://emscripten.org): MIT and the University of Illinois/NCSA license); its other
+the upstream base (with [Emscripten](https://emscripten.org): MIT and the University of Illinois/NCSA license); its other
 components are listed in its `NOTICES.md`.
 
 ## Trademarks
+
+Hydro Thunder Hurricane is © Vector Unit / Microsoft.
 
 Beautiful Katamari is a trademark of Bandai Namco Entertainment; the icon (`tools/switch/icon/katamari_icon.jpg`,
 `app/icon/app.ico`) is its cover artwork, © Bandai Namco. Nintendo Switch is a trademark of Nintendo. Xbox 360 is a

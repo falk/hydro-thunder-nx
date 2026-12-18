@@ -2,11 +2,9 @@
 
 > In the base: written for Beautiful Katamari; the two tracks and their tools apply to any port. Read it with
 > [hand-and-machine-optimising-guide.md](hand-and-machine-optimising-guide.md) (sasrt-nx's, the later tools) and
-> [sasrt-batch-cc2.md](sasrt-batch-cc2.md) (the copies' register liveness).
+> [sasrt-batch-cc2.md](https://github.com/ChanseyIsTheBest/renut_nx_ultimate_base/blob/14672d476db11053325eb9e36fa16c37fe98e01c/docs/sasrt-batch-cc2.md) (the copies' register liveness).
 
-How this port makes Beautiful Katamari's own functions faster on the Switch. Written 2026-11-02, on the model of
-[bejeweled3-nx's document](https://github.com/ChanseyIsTheBest/bejeweled3-nx/blob/main/docs/optimising-functions.md), with
-a different policy (the user's) and this port's tools and numbers.
+This Beautiful Katamari example follows [the bejeweled3-nx guide](https://github.com/ChanseyIsTheBest/bejeweled3-nx/blob/main/docs/optimising-functions.md).
 
 > [!IMPORTANT]
 > **Two tracks, two different standards of evidence.**

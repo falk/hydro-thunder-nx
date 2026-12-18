@@ -1,10 +1,6 @@
 # Smaller game files: H.265 movies, Opus audio, LZ4 / ZXC packing
 
-A guide for ports built on the ultimate base (written by sasrt-nx, 2026-11-23, at the user's request: "write a document
-how to re-encode audio and video and how to compress files with l4z and zxc compression ... include as many different
-audio format and video format details from the games we have worked on"). It gathers what twelve ports found
-between 2026-11-10 and 2026-11-23: rr6-nx, culdcept-nx, sasrt-nx, sa2-nx-ult, banjo-nx, vivapinata-nx, kameo-nx,
-nights-nx, blur-nx, futari-nx / ketsui-nx / guwange-nx, and the base's own Katamari.
+This sasrt-nx guide compares media formats and compression results from Xbox 360 ports in November 2026.
 
 Every figure says where it comes from. "Measured" means a port ran it on its own files. "Estimate" means it was worked
 out from another port's result.
@@ -72,9 +68,9 @@ Measure before building anything. Sort the files by their first 4 bytes, compres
   when it cannot reach its 40 dB floor under 90 % of its Bink video.
 - **Small files stay plain.** Files under 4 KB are not packed (banjo-nx, vivapinata-nx).
 - **`default.xex` (and `.xexp`) is never packed.** The NRO loads and maps the module itself.
-- **Re-encoded movies are ZXC-packed.** This is the user's rule for the ports helped on 2026-11-21/22 (RR6, SASRT, SA2,
+- **Re-encoded movies are ZXC-packed.** These ports used ZXC in November 2026 (RR6, SASRT, SA2,
   Blur, NiGHTS, Viva), even where ZXC saves only 1 %. The exceptions:
-  - Culdcept's 1.0.1 leaves its movies out, at the user's word;
+  - Culdcept's 1.0.1 leaves its movies out;
   - banjo-nx-installer (branches `media-pack`, `release-1.0.3`) packs LZ4 only and leaves its ASF movies unpacked;
   - kameo-nx-installer has no packing yet.
 
@@ -90,7 +86,7 @@ Measure before building anything. Sort the files by their first 4 bytes, compres
 | Sonic Adventure 2 | 2,400 MiB | 1,166 MiB (926 without the interviews) | movies H.265 (ZXC), ADX to `.adxo`, rest LZ4 | measured (sa2-nx-ult installer in Chromium) |
 | Banjo-Kazooie: Nuts & Bolts | 3,178 MB packable + 820 MB music bundle + 1,155 MiB movies | 2,071 MB + 361 MB + 427 MiB | LZ4, XACT PCM music to `.opcm`, WMV3 to H.265 | measured (banjo-nx, Ryujinx and Chromium) |
 | Viva Piñata | 4,978.8 MiB | 3,243.4 MiB | WMV3 to H.265 + ZXC, XACT 2 XMA to `.xmop` (+ LZ4), everything else LZ4 | measured (vivapinata-nx) |
-| Kameo | 5,788 MB | about 3,217 MB (the user's "middle" choice) | Bink 1 to H.265 (a 40 dB floor), XACT v23 XMA1 to `.xmop` at 48 / 96 kbit/s; levels already compressed | measured per part (kameo-nx) |
+| Kameo | 5,788 MB | about 3,217 MB | Bink 1 to H.265 (a 40 dB floor), XACT v23 XMA1 to `.xmop` at 48 / 96 kbit/s; levels already compressed | measured per part (kameo-nx) |
 | NiGHTS into Dreams | 2,141 MB | about 0.75 GB (estimate) | packing 1,093 to 311 MB and ADX 450 to 143 MB (both measured); 516 MB of VC-1 to H.265 + ZXC at about 40 % (estimate: the other ports' H.265 movies came to 34-39 %) | nights-nx PC runs |
 | Blur | about 5.7 GB | not measured as a whole | level render and physics LZ4 (231 to about 99 MB, measured); level streams ZXC; 31 Bink 1 movies (1,343 MB) to H.265 + ZXC; `root_streaming.pak`'s XMA to `.xmop` | blur-nx-installer 1.0.1 |
 | Ketsui | 841 MiB | about 170 MiB | textures LZ4 (742 to 99 MiB), XMA2 music to `.xmo` / `.xmop` | textures measured, music estimate |
@@ -260,7 +256,7 @@ rewrite the ASF with the H.265 frames in it.
      nvtegra. Only a port whose movie hook calls `nxv_*` takes it into its NRO.
 4. **The re-encoded movie goes into ZXC blocks:** `NAME.hevc.lz4b`, or, for an ASF movie, the file's own name plus
    `.lz4b` (NiGHTS's `NAME.wmv.lz4b`; Viva's movies have no extension, so `NAME.lz4b`). Culdcept's 1.0.1 leaves its
-   movies unpacked (0.8 %, the user's word). The container's own bytes compress, the H.265 does not:
+   movies unpacked (0.8 %). The container's own bytes compress, the H.265 does not:
 
    | Movies | ZXC saves on the re-encoded file |
    |---|---|
@@ -610,7 +606,7 @@ Results: 1.55 mean difference per channel against FFmpeg's Bink decode (Blur). K
 | SA2 | 128 stereo, mono 40 | | |
 | NiGHTS | 128 | | |
 | Viva | 44.1 kHz: 128 stereo, 64 mono | 22 kHz: 48 stereo, 32 mono | |
-| Kameo | 96 stereo / 48 mono (24 kHz: 48 / 24); the user's choice over 128 / 64 | | |
+| Kameo | 96 stereo / 48 mono (24 kHz: 48 / 24) | | |
 | Blur | 128 stereo / 64 mono (`root_streaming.pak`) | | |
 | Banjo | 128 (the PCM music) | | |
 
@@ -800,7 +796,7 @@ The files and results:
 - **CRI sound banks** `.csb` (`@UTF` tables, ADX inside AAX): SA2's 283 (7,467 sounds, 50 MB), NiGHTS's 22 (62 MB, CRI
   Audio's own decoder). Not converted; NiGHTS packs its `.csb` with ZXC (62 to 55 MB).
 
-Another way was written up in sasrt-nx's handoff for NiGHTS ("way 1"): synthesize ADX blocks from the Opus as the
+The sasrt-nx alternative for NiGHTS synthesizes ADX blocks from the Opus as the
 game reads them, with no game hook. It would be two lossy steps (Opus, then the ADX's ADPCM again). NiGHTS took SA2's
 proven hook instead, which applied unchanged.
 
@@ -823,7 +819,7 @@ proven hook instead, which applied unchanged.
   - a `game.json` listing what to pack (`lz4`, `zxc`, `asis`, `skip`), the movies (`match`, `fraction`, `gop`,
     `zxc`) and the audio (`match`, `zxc_min_saving`, per-file `bitrates`);
   - a zip streamed as it is written.
-- **The base's installer** (`D:\renut-ultimate\installer`) packs LZ4 only: `lib/lz4b.js`, `wasm/lz4.*` and the LZ4
+- **The base's installer** packs LZ4 only: `lib/lz4b.js`, `wasm/lz4.*` and the LZ4
   worker, with no `wasm/zxc`. The ZXC codec and the movie and audio writers live in the ports' installers (section 9).
 - **Each worker takes its jobs one at a time.** Culdcept's first full run kept 34 movies as WMV and 63 sounds as XMA:
   the pool posted a busy worker its next job, and a second job reopened the one WebAssembly decoder under the first.
@@ -906,23 +902,6 @@ The movie hooks are each game's, and stay in the ports.
 - **The installers' media writers** are in the ports' installers, not the base's: `lib/sfdh.js`, `usmh.js`,
   `biks.js`, `asf.js`, `movies.js`, `opcm.js`, `xmo.js`, `xmop.js`, `adx.js`, `wwise.js`, `xact.js`, `xwb.js`,
   `pak2.js`, `audio.js`, `resample.js`, and the wasm decoders.
-
-**Where each piece lives** (read the working trees; some are uncommitted):
-
-| Port | Folder | What to take from it |
-|---|---|---|
-| rr6-nx | `D:\ridge racer 6\rr6-nx`, `rr6-nx-installer` | the `.lz4b` reader (both versions), `.hevc` and `.opcm`, the lookup; `rr6_hevc_movies.cpp` (the SFD hooks, read-ahead, priority); `tools/hevc_sfd_pack.py`, `opus_pcm_pack.py`, `zxcb_pack.cpp`; installer `lib/sfdh.js`, `lib/opcm.js`, `wasm/src/mpeg1`; `docs/opus-h265-handoff-sasrt.md`, `-sa2.md` |
-| culdcept-nx | `D:\culdceptsaga\culdcept-nx`, `culdcept-nx-installer` | `.xmo`, `DecodeXmoFrame`, `tools/switch/nxvideo`, `culdcept_wmv_ffmpeg.cpp` (the WMV9 hooks); installer `lib/asf.js`, `movies.js`, `xmo.js`, `audio.js`, `wasm/wmv3`; `docs/culdcept-notes.md` (the movie and Opus sections, the AV1 test) |
-| sasrt-nx | `D:\sonic transformed\sasrt-nx`, `sasrt-nx-installer` | `.xmop` (`xmo.h`, `xmo.cpp`, PacketMaker), `sasrt_usm_ffmpeg.cpp` (USM, B-picture cache), `tools/hevc_usm_pack.py`; installer `lib/usmh.js`, `wwise.js`, `xmop.js`, `resample.js`, `test/xmop_node.mjs`, `xmop_check.mjs`, `pack_node.mjs`; `docs/media-compression-1121.md` |
-| sa2-nx-ult | `D:\sonic adventure 2\sa2-nx-ult` (branch `ultimate`), `sa2-nx-ult-installer` (branch `sa2`) | `.adxo` (`adx_opus.h/.cpp`, `sa2_adx_opus.cpp`, `tools/adx_opus_pack.mjs`, `adx_opus_lib.mjs`), `sa2_hevc_movies.cpp`, `sa2_interviews.cpp` (XMedia2); installer `lib/adx.js`, `sfdh.js`, `movies.js`; `docs/opus-h265.md` |
-| banjo-nx | `D:\Banjo kazooie port\banjo-nx-ult`, `banjo-nx-installer` (branch `media-pack`) | `banjo_wmv_ffmpeg.cpp`, `tools/xwb_opcm_pack.py`, `hevc_movie.py`, `pack_game_root.py`; the XACT finder; `docs/media-compression.md` |
-| vivapinata-nx | `D:\viva pinata\vivapinata-nx`, `vivapinata-nx-installer` | `vivapinata_wmv_ffmpeg.cpp`, XACT 2 `.xmop`, 24 kHz Opus; installer `lib/xact.js`, `test/xact_survey.mjs`, `lz4_measure.mjs`; `docs/media.md` |
-| kameo-nx | `D:\kameo\kameo-nx`, `kameo-nx-installer` | `kameo_bink_hevc.cpp` (older Bink), `tools/bik_hevc_pack.py` with the PSNR-floor options; installer `lib/xwb.js` (the XACT v23 format word, 22 kHz as 24 kHz), `lib/media.js`, `lib/movies.js`; `docs/kameo-media-plan.md` |
-| blur-nx | `D:\blur\blur-nx`, `blur-nx-installer` | `blur_bink_hevc.cpp` (Bink, the word swap), `tools/bik_hevc_pack.py`; installer `lib/biks.js`, `pak2.js`, `xmop.js` (`.baf`), `wasm/bink` |
-| nights-nx | `D:\nights\nights-nx`, `nights-nx-installer` | `nights_wmv_ffmpeg.cpp` (VC-1), `nights_adx_opus.cpp`; installer `wasm/vc1`; `docs/nights-notes.md` "Packed files, H.265 movies and Opus music" |
-| futari-nx, ketsui-nx, guwange-nx | `D:\mushihemesama\*` | `.opcm` for XACT PCM (Futari), `.xmo` / `.xmop` for RIFF XMA2 (Ketsui), packing only (Guwange) |
-
----
 
 ## 10. Credits
 

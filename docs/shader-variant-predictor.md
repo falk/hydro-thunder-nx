@@ -1,10 +1,6 @@
 # The shader variant predictor and the compressed DKSH cache
 
-A guide for any port of the base and for its web installer (renut_nx_ultimate_installer). From ssasr-nx's write-up of
-2026-12-02 (its session, at the user's word: "Write a guide on how to use the shader predictor + shader dictionary
-compression and send it off for the ultimate base and ultimate base web installer to implement"), reviewed and merged
-here as base ports 509 and 510 and the installer's matching commit. Where the base or its template differs from
-ssasr-nx's tree, this page says so; the review notes are at the end.
+This guide describes ssasr-nx's shader tools and their integration into the upstream base and web installer. For Hydro Thunder, see the [Docker shader instructions](../README.md#building).
 
 Two independent features, shipped together in ssasr-nx 1.0.2 (github.com/ChanseyIsTheBest/ssasr-nx, tag v1.0.2) and
 its installer:
@@ -83,7 +79,7 @@ Beautiful Katamari, in the base (2026-12-02, the review's checks):
   - `--generic` with `--shipped-only`: the versions the game draws with while a pipeline's own is compiled. Without them each one is a wait.
   - `--dksh-dict FILE` and `--dksh-level N` (19): write a version 2 cache. `read_cache` reads both versions (frames
     unpacked: the entries are DKSH either way, so `--merge` and the append tools work unchanged); `write_cache()`.
-    Needs Python 3.14 (`compression.zstd`; the base's tools already use C:\Python314).
+    Needs Python 3.14 (`compression.zstd`).
 - `tools/deko3d_dksh_dict.py` (new; port 510): trains the dictionary on a DKSH cache's own variants (4,000 samples,
   128 KB) and prints the ratio on 2,000 others.
 - `app/src/renut_engine/gpu/banjo_renut_deko3d.cpp` (port 510): the NRO's version 2 reader.
@@ -210,25 +206,3 @@ choice on the page.
 - **Python 3.14** for `compression.zstd` (the PC tools); the page uses wasm/zstd.
 - **The bare twins.** ssasr-nx's renderer records each pipeline key before its spec words; a renderer that does not
   gets harmless extra predictions.
-
-## Review notes (the base, 2026-12-02)
-
-- **The constant ids need no mapping in the base.** The predictor's slot fields and `res_copies()` use ssasr-nx's ids
-  1300-1409 and sasrt-nx's 926 / 934-936 / 950-973. The base took those words as ssasr-nx allocated them (ports 461,
-  462 and 478), so they match. A fork that allocated other ids changes `slot_fields`, `conv_ids`, `SLOT_BITS`,
-  `STATE` and `res_copies` to match render/draw.cpp `SasrtSpecWordsOf` and `read_list`.
-- **`--shipped-only` drops the generic tails too.** `primary_only` returns before read_list's A/B halves, its
-  configuration alternates and the generic pipelines (the tail, and dmc_devil-nx's `GENERIC_TARGETS` form) a
-  specialised key draws with until its own pipeline is built. ssasr-nx's console found nothing missing with its NRO,
-  but a port whose NRO draws with the generic pipeline first will compile those generics on the console. Check the
-  console's own records after a session before relying on it, and leave `--shipped-only` off if they are generics.
-- **The dictionary tool's ratio needs 6,000 variants.** With fewer (Katamari has 1,135), `deko3d_dksh_dict.py` trains
-  on every variant and measures on the same ones: it printed 8.1x where the real file is 6.9x. Measure on the written
-  cache.
-- **The cache tag is unchanged** (`uam110-sw8-bnx4`; `bnx5` since port 521's uam patch 9, `bnx6` since port 535's uam patch 10): a version 2 cache is told apart only by its version word, which
-  older NROs do not read (the bold warning above). The installer writes its own NRO beside the cache, so a release
-  made from a base before port 510 must not pass `--dksh-dict`.
-- **The base NRO already reads the page's compressed GLSL package** (banjo-nx's version 2 package with a dictionary,
-  OpenInstalled), so the GLSL compression the merge brings to the template works with base ports as they are.
-- **Not checked here:** a calibration of the score cuts for any base game, and a full installer release with
-  coverage levels (ssasr-nx-installer's 1.0.2 is the one made so far).

@@ -3,10 +3,10 @@
 The base ships switches that are off by default although they help somewhere: a fix that one game needs but that
 breaks another game's picture, a faster form that is not exact, a speed-up the console measured as slower or as no
 gain, a trial the emulator stalls with, or (section 5) an exact fix or accuracy option a port brought from another
-port, off at the user's word until a game turns it on. This page sorts them by why they are off. Every table has a **Speed**
+port, off until a game turns it on. This page sorts them by why they are off. Every table has a **Speed**
 column: what is known about the switch's speed, and **Slower** where a console run measured it slower.
 
-**The rule (the user, 2026-11-11):** a key that breaks the graphics of a specific game is OFF in the base by default.
+A key that breaks the graphics of a specific game is OFF in the base by default.
 The game that needs it sets it in its own toml (or CMake / environment, as below), after checking its own picture.
 
 How to turn one on:
@@ -47,13 +47,13 @@ Speed-ups that change results, so they are off unless a game has checked them.
 | `BLUR_LOCALIZE_ABI_TRUST=1` (environment at post-codegen, port 150; blur-nx's #232) | The machine copies take the PowerPC ABI's non-volatile registers (r14-r31, f14-f31, v14-v31, v64-v127, cr2-cr4) as a real call left them, without reloading them. | Near-exact: a callee that breaks the ABI (hand-written assembly) is the case it changes; off as every near-exact switch (port 140). | Part of Blur's codegen batches (+10 % with the binds), not measured alone |
 | `BLUR_NEAR_EXACT` (CMake, port 140; blur-nx's near-exact switches; `BLUR_NX_ONLY`, `BLUR_NX_SKIP`) | REX_NX_SNAN_PASS (#1), REX_NX_DIV_NO_CHECK (#17), REX_NX_FCMP_NO_UN (#41), REX_NX_XER_SO_ZERO (#5), REX_NX_NO_TRAPS (#19: a trap only logs); REX_NX_FCTI_NO_NAN (#2) and REX_NX_VMINMAX_FAST (#42) only by `BLUR_NX_ONLY`. | NOT exact in rare cases, which differ per game: the PC census (`banjo_diag_runtime_census`, the "[census] near-exact" lines) counts each. blur-nx's took #2 (NaN conversions, 80 a second) and #42 (4 % of vector max/min lanes differ) out. A compile-time switch: retrain the PGO profile. | blur-nx's console: part of its +5.6 % (27.88 against 26.39 fps) with its other pieces |
 
-(Port 72's VMX estimates and fused multiply-add are not exact either, but are ON at the user's word: within 1-3 ulp of
+(Port 72's VMX estimates and fused multiply-add are not exact either, but are ON: within 1-3 ulp of
 the exact forms, no further from the 360 than before; sasrt-nx's race with them and a fresh profile was +2.4 % fps.
 `SASRT_VMX_FAST_ESTIMATES=OFF` / `SASRT_VMX_FUSED_MADD=OFF` give the exact forms. sasrt-nx's idea 46, building
 write-once globals into the machine copies, is not in the base at all: sasrt-nx found it unsound.)
 
 CG-13, `BLUR_FPCR_ONE_MODE` (CMake, port 123, blur-nx's), is not exact either, and is **ON in the Switch build** since
-port 133 at the user's word ("it's universal big CPU benefit"); the PC build keeps it OFF. It runs all guest float
+port 133; the PC build keeps it OFF. It runs all guest float
 code in the host's flush mode: no `msr fpcr` between VMX and scalar code (Katamari's game code switches about 1.2
 million times a second), and the any-mode helpers as the plain operations. A scalar operation that meets or makes a
 denormal then gives zero, where the Xenon's scalar FPU keeps it (its VMX flushes as before). The PC build, whose mode
@@ -123,7 +123,7 @@ different may measure them again.
 
 | Key | What it does | Speed |
 |---|---|---|
-| `pacman_vblank_display_sync` (port 97) | The display's refresh starts the game's frames (pacman-nx's, from futari-nx): the game waits at its Swap for the refresh, so frames do not queue up behind each other. Needs `banjo_display_sync`. | **Slower in a game under the refresh rate:** blur-nx's 4-core console races (2026-11-12, 240 s each): 17.67 fps with it, 20.83 without (+18 %), input -> present 60.7 -> 60.4 ms (no latency cost); its Game Master waited in the pacing wait for 13-16 % of its samples (frames held to whole refreshes: 3 or 4, 20 or 15 fps), 1.4 % without. It fixed pacman-nx's input lag at its full frame rate: pacman-nx turns it on in its toml (2026-11-12, the user's call) |
+| `pacman_vblank_display_sync` (port 97) | The display's refresh starts the game's frames (pacman-nx's, from futari-nx): the game waits at its Swap for the refresh, so frames do not queue up behind each other. Needs `banjo_display_sync`. | **Slower in a game under the refresh rate:** blur-nx's 4-core console races (2026-11-12, 240 s each): 17.67 fps with it, 20.83 without (+18 %), input -> present 60.7 -> 60.4 ms (no latency cost); its Game Master waited in the pacing wait for 13-16 % of its samples (frames held to whole refreshes: 3 or 4, 20 or 15 fps), 1.4 % without. It fixed pacman-nx's input lag at its full frame rate: pacman-nx turns it on in its toml (2026-11-12) |
 | `banjo_renut_shadow_sort` | Depth-only draws of a recorded command buffer replayed sorted by shader. | **Slower:** render thread +1.1 ms, GPU +0.65 ms a frame (banjo-nx's console run of 2026-10-27) |
 | `banjo_renut_replay_lookahead` | The next replayed op's lookups prefetched while a draw is drawn. | **Slower:** render thread +2.15 ms a frame (2026-10-27) |
 | `banjo_renut_replay_stream_shaders` | The shader memo's sets prefetched two ops ahead instead of one. | **Slower:** +0.7 ms a frame, 4 of 5 periods worse (run c4, 2026-10-27) |
@@ -195,39 +195,37 @@ different may measure them again.
 | `kernel_handle_lookup_striped` (port 401; sleeping-dogs-nx) | Handle lookups without the table's lock (8 reader stripes, writers wait for them, bounded). The same lookups. | Not measured alone; the writers pay a wait. | Fewer lock round trips per handle lookup |
 | `kernel_critsec_direct_futex` (port 402; sleeping-dogs-nx) | A contended guest critical section waits and wakes on Horizon's address wait, not a kernel event object. | Not measured alone; Switch only. | One syscall each way instead of the kernel event's path |
 | `thread_mutant_acquire_fast` (port 403; tekken6-nx) | A free or own mutant taken with one compare-and-swap. The same ownership (tools/tests/mutant_fast_test.cpp). | Measured in Tekken 6 only. | Tekken 6's console: 0.7 -> 0.09 ms a frame; the host test 29.8 -> 11.5 ns a lock and release |
-| `thread_event_pulse_exact` (port 404; tekken6-nx) | PulseEvent and SignalObjectAndWait as on the 360, strict grants on every event (tools/tests/pulse_event_test.cpp). | A semantic change for every event (who a Set releases; a grant wakes every blocked thread when more than one waits); needs the address wait. | A fix for condition variables built on events (Tekken 6's deadlock); with several waiters more wake-ups. kanelynch-nx (its toml, on): the old pulse 16.3 % -> 1.1 % of its fight's main thread, nothing stuck. Tried on in the base (2026-12-08, port 611, not taken: the user's "Leave it off"): Beautiful Katamari, which never pulses, ran its 3D save screen at 49-55 fps in Ryujinx with it on against 60 off, twice, its CPU lower (97 % against 113 % of 400): the strict grants hand a Set's release to the earlier waiter (the off run's 31 a second to a later one: 0), so its threads waited more. Per game, not in the base |
+| `thread_event_pulse_exact` (port 404; tekken6-nx) | PulseEvent and SignalObjectAndWait as on the 360, strict grants on every event (tools/tests/pulse_event_test.cpp). | A semantic change for every event (who a Set releases; a grant wakes every blocked thread when more than one waits); needs the address wait. | A fix for condition variables built on events (Tekken 6's deadlock); with several waiters more wake-ups. kanelynch-nx (its toml, on): the old pulse 16.3 % -> 1.1 % of its fight's main thread, nothing stuck. Tried on in the base (2026-12-08, port 611, not taken): Beautiful Katamari, which never pulses, ran its 3D save screen at 49-55 fps in Ryujinx with it on against 60 off, twice, its CPU lower (97 % against 113 % of 400): the strict grants hand a Set's release to the earlier waiter (the off run's 31 a second to a later one: 0), so its threads waited more. Per game, not in the base |
 
-## 5. tw2de_nx's fixes and accuracy options, off at the user's word
+## 5. tw2de_nx's fixes and accuracy options, off
 
 Ports 143-147 (2026-11-16) took these from tw2de_nx (recomp-nx's The Witcher 2 port, which grew from banjo-nx through
-the FINAL FANTASY XIII ports). The user: "Do 1, 2, 3 make sure its off by default though", then "can you port the speed
-ups as on by default": its speed-ups are on (docs/ultimate-fixes.md, rows 143-147), its fixes and accuracy options
-below are off until a game turns one on and checks itself. Most are exact (the 360's results, found by tw2de_nx with
+the FINAL FANTASY XIII ports). The upstream base enables the speed-ups by default. Each game can enable and test the fixes and accuracy options below. Most are exact (the 360's results, found by tw2de_nx with
 Xenia's hardware-recorded instruction tests or in its games). A codegen key goes in the game's codegen toml; a CMake
 switch needs a rebuild (and a fresh PGO profile).
 
 | Switch | What it does | Why it is off | Speed |
 |---|---|---|---|
-| `kernel_u64_args_whole` (port 143) | An export's 64-bit integer argument read whole. | Exact; off at the user's word (the base passes only the low word: XamFormatDateString / XamFormatTimeString's FILETIME, XamNotifyCreateListener's mask, an XUID). | None |
-| `xam_swap_disc_signal` (port 143) | XamSwapDisc sets the completion event the game waits on (every disc is the one game folder). | Exact; off at the user's word (FINAL FANTASY XIII waited for ever at "insert disc 2"). | None |
-| `kernel_scatter_read_offset_zero` (port 143) | NtReadFileScatter at offset 0 reads at 0 (only -1 / -2 mean the file's position). | Exact; off at the user's word (from nx-mod/rexglue-sdk-nx). | None |
-| `TW2DE_FNMADD_SIGN` (CMake, port 144) | fnmadd / fnmsub and their single forms with the PowerPC's sign of zero and NaN (tools/fnm_sign.py's REX_FNEG_FUSED, sdk/include/rex/ppc/fpu_fma.h). | Exact; off at the user's word (GCC folds -std::fma into FNMADD / FMSUB: +0 where the 360 gives -0, a NaN negated; Xenia's tests: 160 cases). | An instruction or two more a site (Katamari: 272 sites) |
-| `TW2DE_VSHIFT_PER_BYTE` (CMake, port 144) | vsl / vsr with each byte's own shift count, as the hardware (rex/ppc/intrinsics.h). | Exact; off at the user's word (the ISA's uniform counts give the same either way; Xenia's tests: 453 of 475 vsl cases with mixed counts). | Five NEON instructions; the default vsl goes through memory |
-| `vcmpbfp_cr6_exact` (codegen, port 144) | vcmpbfp.'s CR6 only "eq" (all within bounds). | Exact; off at the user's word (the mask form set "lt" when every element was out of bounds). | None |
-| `vupkd3d_exact` (codegen, port 144) | vupkd3d128: NORMPACKED64 from the right doubleword with its biases; the most negative field a quiet NaN in NORMSHORT2 / NORMSHORT4 / NORMPACKED32's y and z. | Exact; off at the user's word (Xenia's x64 unpack, from nx-mod/rexglue-sdk-nx; NORMSHORT2's NEON form, tools/vupkd3d_neon.py, takes only the default form). | A compare a lane |
-| `fpscr_moves_exact` (codegen, port 144) | mtfsf's field mask in the PowerPC's order, mffs's upper word 0xFFF80000, builders for mtfsfi / mtfsb0 / mtfsb1 / mcrfs. | Exact; off at the user's word (`mtfsf 1, f` did not set the rounding mode; Katamari uses only `mtfsf 255`, the same both ways). | None |
-| `extra_instructions` (codegen, port 144) | Builders for ~43 instructions the generator traps on (sdk/src/codegen/builders/extra.cpp: vaddcuw ... vpkpx, lmw, ldbrx, stdbrx, rotld, mcrxr, mfvscr, mtvscr, the OE forms; isync, icbi, mtmsr, lvsl128 / lvsr128, the LRU-hint vector loads and stores). | Exact; off at the user's word: a game with none of them sees no change. | None |
-| `vmx_360_estimates` (codegen, port 144) | vrefp, vrsqrtefp, vexptefp, vlogefp, fres and frsqrte from the hardware's tables, bit for bit (rex/ppc/vmx_est360.h: Xenia's console tables, xenia-canary pull request #1342; xenia-edge's for the square roots). | Exact to the console, but not the base's default (the exact division and square root, or port 72's NEON estimates); off at the user's word. | Slower than port 72's forms (a table look-up per lane) |
-| `vmx_dot_360` (codegen, port 144) | vmsum3fp128 / vmsum4fp128 with the console's rounding (float64 sums truncated to single). | Exact to the console; off at the user's word. With it, `vmx_360_estimates` or `exact_fp` on, the hand-written natives (app/src/cpu/hot/hand.txt) still compute the default forms: the guard finds their copies (and the copies that call them) one unit off and turns them off (Katamari: 19 copies, 2026-11-16), so a game that turns these on brings its hand natives along. | Slower (a scalar double sum) |
-| `exact_fp`, `exact_fp_functions` (codegen, port 144) | The FPU and vector float results the 360 gives where the host's differ (rex/ppc/fpu_exact.h: the first NaN operand in the 360's order, QNaN for an invalid operation, the single-precision instructions with a double denormal operand); everywhere, or in the listed functions. | Exact; off at the user's word (a game's code with valid inputs never sees a difference). | A test of each result |
+| `kernel_u64_args_whole` (port 143) | An export's 64-bit integer argument read whole. | Exact; off (the base passes only the low word: XamFormatDateString / XamFormatTimeString's FILETIME, XamNotifyCreateListener's mask, an XUID). | None |
+| `xam_swap_disc_signal` (port 143) | XamSwapDisc sets the completion event the game waits on (every disc is the one game folder). | Exact; off (FINAL FANTASY XIII waited for ever at "insert disc 2"). | None |
+| `kernel_scatter_read_offset_zero` (port 143) | NtReadFileScatter at offset 0 reads at 0 (only -1 / -2 mean the file's position). | Exact; off (from nx-mod/rexglue-sdk-nx). | None |
+| `TW2DE_FNMADD_SIGN` (CMake, port 144) | fnmadd / fnmsub and their single forms with the PowerPC's sign of zero and NaN (tools/fnm_sign.py's REX_FNEG_FUSED, sdk/include/rex/ppc/fpu_fma.h). | Exact; off (GCC folds -std::fma into FNMADD / FMSUB: +0 where the 360 gives -0, a NaN negated; Xenia's tests: 160 cases). | An instruction or two more a site (Katamari: 272 sites) |
+| `TW2DE_VSHIFT_PER_BYTE` (CMake, port 144) | vsl / vsr with each byte's own shift count, as the hardware (rex/ppc/intrinsics.h). | Exact; off (the ISA's uniform counts give the same either way; Xenia's tests: 453 of 475 vsl cases with mixed counts). | Five NEON instructions; the default vsl goes through memory |
+| `vcmpbfp_cr6_exact` (codegen, port 144) | vcmpbfp.'s CR6 only "eq" (all within bounds). | Exact; off (the mask form set "lt" when every element was out of bounds). | None |
+| `vupkd3d_exact` (codegen, port 144) | vupkd3d128: NORMPACKED64 from the right doubleword with its biases; the most negative field a quiet NaN in NORMSHORT2 / NORMSHORT4 / NORMPACKED32's y and z. | Exact; off (Xenia's x64 unpack, from nx-mod/rexglue-sdk-nx; NORMSHORT2's NEON form, tools/vupkd3d_neon.py, takes only the default form). | A compare a lane |
+| `fpscr_moves_exact` (codegen, port 144) | mtfsf's field mask in the PowerPC's order, mffs's upper word 0xFFF80000, builders for mtfsfi / mtfsb0 / mtfsb1 / mcrfs. | Exact; off (`mtfsf 1, f` did not set the rounding mode; Katamari uses only `mtfsf 255`, the same both ways). | None |
+| `extra_instructions` (codegen, port 144) | Builders for ~43 instructions the generator traps on (sdk/src/codegen/builders/extra.cpp: vaddcuw ... vpkpx, lmw, ldbrx, stdbrx, rotld, mcrxr, mfvscr, mtvscr, the OE forms; isync, icbi, mtmsr, lvsl128 / lvsr128, the LRU-hint vector loads and stores). | Exact; off: a game with none of them sees no change. | None |
+| `vmx_360_estimates` (codegen, port 144) | vrefp, vrsqrtefp, vexptefp, vlogefp, fres and frsqrte from the hardware's tables, bit for bit (rex/ppc/vmx_est360.h: Xenia's console tables, xenia-canary pull request #1342; xenia-edge's for the square roots). | Exact to the console, but not the base's default (the exact division and square root, or port 72's NEON estimates); off. | Slower than port 72's forms (a table look-up per lane) |
+| `vmx_dot_360` (codegen, port 144) | vmsum3fp128 / vmsum4fp128 with the console's rounding (float64 sums truncated to single). | Exact to the console; off. With it, `vmx_360_estimates` or `exact_fp` on, the hand-written natives (app/src/cpu/hot/hand.txt) still compute the default forms: the guard finds their copies (and the copies that call them) one unit off and turns them off (Katamari: 19 copies, 2026-11-16), so a game that turns these on brings its hand natives along. | Slower (a scalar double sum) |
+| `exact_fp`, `exact_fp_functions` (codegen, port 144) | The FPU and vector float results the 360 gives where the host's differ (rex/ppc/fpu_exact.h: the first NaN operand in the 360's order, QNaN for an invalid operation, the single-precision instructions with a double denormal operand); everywhere, or in the listed functions. | Exact; off (a game's code with valid inputs never sees a difference). | A test of each result |
 | `exact_fp_log`, `fp_origin_log` (codegen, port 144; diagnostics) | Every instruction exact_fp would change reported once with its function (the line for exact_fp_functions); every float instruction that makes a NaN or an infinity of finite operands reported with the guest's callers (sdk/src/core/ppc_exact_log.cpp). | Diagnostics (Katamari's PC run, 2026-11-16: 35 instructions and 18 origins reported, among them an fdivs 1/0 at 0x82282D80 whose fmuls then gave x86's negative default NaN, FFF8..., where the 360 gives 7FF8...). | A test of each result |
-| `banjo_renut_fetch_filters` (port 145) | A texture is sampled with the filters its shader's fetch instructions give (mag / min / mip, anisotropy) where they give one, not only the fetch constant's (render/fetch_filters.cpp, read from the microcode when a shader is made). | Exact; off at the user's word (FINAL FANTASY XIII's light shafts: a linear blur of a point-sampled mask came out stepped); the draws whose shaders give them take the full draw path. | Katamari's shaders give none |
-| `crt_xmemcpy_as_memmove` (port 146) | The native XMemCpy (which a game maps its own block copy to) is a memmove. | Exact; off at the user's word (a game's forward block copy may be called with overlapping ranges, which memcpy leaves undefined; from nx-mod/rexglue-sdk-nx). | None |
-| `xconfig_host_time_zone` (port 147) | XConfig's TIME_ZONE_BIAS is the console's time zone (its offset now, DST included), so a game's local time is the player's. | Off at the user's word (the base answered 0: every game showed UTC). | None |
+| `banjo_renut_fetch_filters` (port 145) | A texture is sampled with the filters its shader's fetch instructions give (mag / min / mip, anisotropy) where they give one, not only the fetch constant's (render/fetch_filters.cpp, read from the microcode when a shader is made). | Exact; off (FINAL FANTASY XIII's light shafts: a linear blur of a point-sampled mask came out stepped); the draws whose shaders give them take the full draw path. | Katamari's shaders give none |
+| `crt_xmemcpy_as_memmove` (port 146) | The native XMemCpy (which a game maps its own block copy to) is a memmove. | Exact; off (a game's forward block copy may be called with overlapping ranges, which memcpy leaves undefined; from nx-mod/rexglue-sdk-nx). | None |
+| `xconfig_host_time_zone` (port 147) | XConfig's TIME_ZONE_BIAS is the console's time zone (its offset now, DST included), so a game's local time is the player's. | Off (the base answered 0: every game showed UTC). | None |
 
 ## 6. fnxf_xiii's and rehatched-nx's fixes and accuracy options (ports 158-176 and 179), off by the same rule
 
-The user's rule for ports from other games (section 5): fixes and accuracy options off, speed-ups on. A game that needs
+The base enables speed-ups by default and leaves the accuracy options in section 5 off. A game that needs
 one turns it on in its toml.
 
 | Key | Port | What it does when on |
@@ -255,7 +253,7 @@ so the base's default stays; a port that sees the same turns the key off in its 
 
 | Key (default here) | The port and what it says | Its evidence |
 |---|---|---|
-| `banjo_late_input` (on) | S4ep1-nx (2026-11-15): Sonic 4 reads its controller on a frame thread of its own, not on the thread that swaps; the delay held that thread back and the game ran at a quarter speed on Renut. The key assumes input is read on the thread that swaps: check where a new game reads it | 152-284 steps in 10 s against 845-889 (its slow-motion check). A behaviour fault, not a picture one: the default is the user's call |
+| `banjo_late_input` (on) | S4ep1-nx (2026-11-15): Sonic 4 reads its controller on a frame thread of its own, not on the thread that swaps; the delay held that thread back and the game ran at a quarter speed on Renut. The key assumes input is read on the thread that swaps: check where a new game reads it | 152-284 steps in 10 s against 845-889 (its slow-motion check). A behaviour fault, not a picture one and each port sets its own default |
 | `banjo_deko3d_native_16bit` (on) | deadpool-nx (cc060d4a): off "to prevent black 16-bit texture corruption on Switch" (Deadpool, Unreal Engine 3) | None given |
 | `blur_renut_texture_pool` (on) | deadpool-nx: off "to avoid stale render target reuse" | None given |
 | `banjo_renut_dynamic_texture_rows`, `banjo_renut_stream_redeem` (on) | deadpool-nx: off "for UE3 streaming safety", "for UE3 vertex safety" | None given |
@@ -263,11 +261,11 @@ so the base's default stays; a port that sees the same turns the key off in its 
 | `blur_small_alloc_mb` (32) | deadpool-nx: 0 (Unreal Engine 3's own allocator) | None given |
 | `spin_hint_yield` (codegen, on) | deadpool-nx: off "for UE3 spinlock efficiency" | None given |
 | `banjo_renut_keep_unused_targets` (on) | deadpool-nx (ea2dffc5): off | None given |
-| `banjo_renut_const_nan_flush`, `banjo_renut_vertex_finite` (on) | banjo-nx (17984e41, 2026-11-20; the user's): off for N&B, "off what N&B does not need and 1.0.2 did not have" | renut-nx 1.0.2 drew N&B right without either |
+| `banjo_renut_const_nan_flush`, `banjo_renut_vertex_finite` (on) | banjo-nx (17984e41, 2026-11-20): off for N&B, "off what N&B does not need and 1.0.2 did not have" | renut-nx 1.0.2 drew N&B right without either |
 | `banjo_renut_stream_redeem` (on) | banjo-nx (2026-11-20): off for N&B | 0-1 streams made cacheable again in 12 min of the game (render-thread-turn-offs.md's rule) |
-| `dishonored_renut_vertex_readable_check` (on) | banjo-nx (2b6ff1dc, 2026-11-20): off for N&B (the user's) | None given |
-| `sasrt_gpu_vs_input_mask` (on) | banjo-nx (2026-11-21, port 251's handoff): off for N&B | Two in-run A/Bs of 122 in Showdown Town (console c28, c34): on, render thread +0.6 % and +0.8 % a frame, fps -1.1 % and -0.8 %, GPU +0.3 % |
-| `rr6_frames_ahead` (1) | ilomilo-nx (b2594c77, 2026-11-25): 0. Vertex explosions in the animated backdrop behind its menus and loading cards, on the console every time and in Ryujinx under load: with one frame ahead the game rewrites a dynamic vertex buffer for frame N+1 while the render thread still reads it for frame N (Renut reads a draw's vertices when the render thread reaches it). sasrt-nx's skinned models exploded the same way. The fix that keeps a frame ahead (copy such buffers when the draw is queued) is not written | The user on the console: "Frames ahead 0 fixes it performance is still good" |
+| `dishonored_renut_vertex_readable_check` (on) | banjo-nx (2b6ff1dc, 2026-11-20): off for N&B | None given |
+| `sasrt_gpu_vs_input_mask` (on) | banjo-nx (2026-11-21, port 251): off for N&B | Two in-run A/Bs of 122 in Showdown Town (console c28, c34): on, render thread +0.6 % and +0.8 % a frame, fps -1.1 % and -0.8 %, GPU +0.3 % |
+| `rr6_frames_ahead` (1) | ilomilo-nx (b2594c77, 2026-11-25): 0. Vertex explosions in the animated backdrop behind its menus and loading cards, on the console every time and in Ryujinx under load: with one frame ahead the game rewrites a dynamic vertex buffer for frame N+1 while the render thread still reads it for frame N (Renut reads a draw's vertices when the render thread reaches it). sasrt-nx's skinned models exploded the same way. The fix that keeps a frame ahead (copy such buffers when the draw is queued) is not written | Setting this to 0 fixed the rendering issue in the console test. |
 | `blur_guest_cas_relaxed`, `blur_guest_fences_split`, `banjo_deko3d_compile_wait_boost` (on) | deadpool-nx (v1.0.1-1.0.2): off for Deadpool | None given |
 | `kernel_scatter_read_offset_zero` (off) | deadpool-nx: on for Deadpool | None given |
 | `banjo_deko3d_color_handover`, `banjo_deko3d_scanout_handover`, `banjo_deko3d_depth_handover`, `banjo_deko3d_draw_resolves` (on) | S4ep2-XBLA-nx (1753fa18, 0.5.1): all four off together for the special-stage pause and results screens' garbage (GitHub issue 1), on a renderer older than ports 198-318; its traces put the pause through the colour hand-over and the title through the drawn resolves (the title stayed wrong with them off). Port 466 keeps them on and hardens them: a target that loses a resolve has its later ones drawn, a new destination's first resolve is drawn, no read past the source | Its own console and frame captures, before the base's hand-over fixes (ports 279, 281) and port 466 |
@@ -383,7 +381,7 @@ its console).
 
 ## 13. ssasr-nx's switches (ports 372-385), off by the same rule
 
-On since port 387 (the user, 2026-11-27): `ssasr_code_blocks_data` (the data and bss on 2 MB blocks; their size again
+On since port 387: `ssasr_code_blocks_data` (the data and bss on 2 MB blocks; their size again
 in heap, Beautiful Katamari 34 MB, so `= false` in the player's toml for a game short of heap; with no memory for the
 copy, the code alone, and the status line says so) and `ssasr_capture_pool_mb` (64, since port 385). ssasr-nx's console
 TLB test: the data on 2 MB blocks costs nothing (-0.2 ns a scattered access); the host heap +6.9 ns, as text and
@@ -406,7 +404,7 @@ narrowing) against the build before it: 30.6 against 30.5 over four races each, 
 | `ssasr_renut_depth_slices` | 378 | depth resolves into stacked slices beyond 0 (a picture change) |
 | `ssasr_diag_watch_cs`, `ssasr_diag_watch_hooks`, `switch_profile_addresses` | 372, 381 | diagnostics |
 | `SSASR_CALL_RELOADS=1` (env, post_codegen) | 379 | reloads after calls forwarded by the call write summaries |
-| CMake `SSASR_RELAXED_FLOATS` | 380 | floats in single, contracted and reciprocal (the picture can change: the user's call per port) |
+| CMake `SSASR_RELAXED_FLOATS` | 380 | floats in single, contracted and reciprocal (the picture can change, so check each port) |
 | CMake `SSASR_NON_EXACT` | 380 | NaN-sign freedom, loose stack forwarding, loose loop barriers |
 | CMake `SSASR_STALE_CENSUS`, `SSASR_MEMO_CENSUS`, `SSASR_GUARD_RELAXED_FLAGS`, `SSASR_NO_AB` | 380 | census and test builds |
 | CMake `SSASR_NO_THREADSAFE_STATICS_MORE` | 383 | ten more renderer files without thread-safe statics |
@@ -449,7 +447,7 @@ copy or float rewrite), so the NaN-sign class already known, not a change of the
 | `banjo_deko3d_uam_dual_issue_pass` = false (port 567, from fnv-nx; true) | uam skips its dual-issue pairing pass on Maxwell: the emitter never dual-issues here, and the pass's search stalled on Fallout: New Vegas's largest pixel shaders. | Not exact in order: the pass also moves an independent instruction between two others, which may have hidden latency; 176 of Katamari's 195 shaders change order. A port with compile stalls tries it on the console. |
 | `RENUT_VERTEX_INPUTS_POSITION5_6` (define, shader_common.h; port 576, from pgr4-nx; 0) | Vertex inputs POSITION5 and POSITION6 at locations 30-31 (with NORMAL2 on). | A game's own need (PGR4's 24 shaders); cannot be on with asura-nx's POSITION5-7. |
 | `RENUT_INTERPOLATOR_TANGENT1` (define, XenosRecomp/renut_interpolators.h; port 576, from pgr4-nx; 0) | A TANGENT1 interpolator, last, in XenosRecomp and the host geometry shaders alike. | Changes every game's shader interface (every package and DKSH cache made again); PGR4's shaders need it. |
-| `ssasr_renut_host50_always_compare` (port 594, from Theft4-NX; empty) | Device chunk offsets the marked deltas (ssasr_renut_host50 #2) compare at every delta: the chunks a game changes with no mark. | Each game's own (GTA IV: "0x3100,0x3140,0x3180"): the warning "device chunk +N (0xN) changed with no mark" names them (porting prompt step 7 m). |
+| `ssasr_renut_host50_always_compare` (port 594, from Theft4-NX; empty) | Device chunk offsets the marked deltas (ssasr_renut_host50 #2) compare at every delta: the chunks a game changes with no mark. | Each game's own (GTA IV: "0x3100,0x3140,0x3180"): the warning "device chunk +N (0xN) changed with no mark" names them. |
 | `ssasr_renut_host50_learn_chunks` (port 594, from BigTheftNX-4; 0) | A chunk the sparse check finds changed with no mark is compared at every delta from then on, up to N, instead of the marked compare going off for the run. | Each new such chunk can be a delta behind for up to ssasr_renut_host50_mark_check deltas before it is found. A port lists its chunks in ssasr_renut_host50_always_compare first. |
 | `renut_dynamic_cpu_side` (port 593, from Theft4-NX; -1, as before) | 1: dynamic resolution's CPU side is the render thread's busy time alone, not the larger of it and the game thread's frame; 0: the GPU budget alone. | The game thread's frame is the right side for most games; a game whose own thread waits on its workers never steps down with it (GTA IV): that game takes 1. |
 | `ssasr_oob_triangles` (port 394 from ssasr-nx, off since port 600; false) | An indexed triangle list whose indices run past its vertex buffer's fetch range drawn up to its first triangle that does, as the 360's zero fetches leave it (ssasr-nx's particle batch: big coloured triangles without it). | Two guest-memory reads an indexed draw, ~3.3 % of GTA IV's render thread on Theft4-NX's console with no cut; Katamari never cuts one. ssasr-nx sets it true in its toml (it relied on the old default). |
@@ -495,7 +493,7 @@ copy or float rewrite), so the NaN-sign class already known, not a change of the
 
 ## 17. pgr4-nx's fourth render-thread round (ports 704-708): the pin for now, and the measured-slower keys, off
 
-- `RENUT_PIN_HOT_CODE` (port 704, CMake, Switch only): OFF for now, at the user's word (2026-12-10: "don't bother with the pin for now"). pgr4-nx measured -8 % to -11 % on its render thread with it; tools/switch/renut_switch.ld holds pgr4-nx's plan with PGR4's sizes, so a game re-sizes it from its own ELF before turning it on (`python tools/switch/pin_plan.py --elf X.elf --target-elf X.elf --layout 12 --phases 0x400,0x3640,0x3540,0x18c0,0x1fc0,0x1d40,0x3a00,0x440,0x1040,0x2180,0x34c0,0x1a00 --write`). NFSMW-Renut with its own plan and profile (2026-12-11): render thread 22.7 -> 21.9 ms a frame in its heavy windows. The plan holds for one build: after a new PGO profile, or any change of the pinned functions, the link stops with "cannot move location counter backwards"; link once with libnx's own switch.ld, run pin_plan.py on that ELF, link again.
+- `RENUT_PIN_HOT_CODE` (port 704, CMake, Switch only): OFF for now. pgr4-nx measured -8 % to -11 % on its render thread with it; tools/switch/renut_switch.ld holds pgr4-nx's plan with PGR4's sizes, so a game re-sizes it from its own ELF before turning it on (`python tools/switch/pin_plan.py --elf X.elf --target-elf X.elf --layout 12 --phases 0x400,0x3640,0x3540,0x18c0,0x1fc0,0x1d40,0x3a00,0x440,0x1040,0x2180,0x34c0,0x1a00 --write`). NFSMW-Renut with its own plan and profile (2026-12-11): render thread 22.7 -> 21.9 ms a frame in its heavy windows. The plan holds for one build: after a new PGO profile, or any change of the pinned functions, the link stops with "cannot move location counter backwards"; link once with libnx's own switch.ld, run pin_plan.py on that ELF, link again.
 
 | Key | What it does | Why it is off |
 |---|---|---|
@@ -527,7 +525,7 @@ copy or float rewrite), so the NaN-sign class already known, not a change of the
 
 | Key | What it does | Why it is off |
 |---|---|---|
-| `input_lr_dpad_menus` (port 560; false since port 715) | L+R with a D-pad direction opens the SDK's developer windows: the debug overlay, the settings, the log, the achievements. | The user, 2026-12-11: "make sure your extra dev menus with L+R and D-pad are turned off by default with only the L+R+A+B+X+Y menu accessible by default". A developer's toml turns it on. |
+| `input_lr_dpad_menus` (port 560; false since port 715) | L+R with a D-pad direction opens the SDK's developer windows: the debug overlay, the settings, the log, the achievements. | Only the L+R+A+B+X+Y menu is enabled by default. Developers can opt in through the TOML file. |
 | `input_lr_zl_ab_lap` (port 621; false since port 715) | L+R+ZL starts the GPU A/B test lap. | The same: a development tool. |
 
 ## 21. pgr4-nx's hand-off 6 (ports 728-731): the keys off
@@ -564,7 +562,7 @@ copy or float rewrite), so the NaN-sign class already known, not a change of the
 
 ## 25. NFSMW-Renut's fourth core (port 758)
 
-Off at the user's word (2026-12-14). The two lines go together; without them the Switch build does what it did before port 758.
+Off (2026-12-14). The two lines go together; without them the Switch build does what it did before port 758.
 
 | Key | What it does |
 | --- | --- |
@@ -634,12 +632,5 @@ rule above; a game that needs one turns it on in its own toml.
 | `banjo_renut_composite_after_ps`, `banjo_renut_ui_follow_ps` (empty) | A composite that counts only after another shader's draw, and a final copy that follows the redirect to the display's resolution: per game (Katamari's toml sets both; port 947) |
 
 `renut_mako_flat` (1/32) is on although NOT exact (MAKO Scaler's flat pixels take the bilinear sample, within twice the threshold of
-MAKO's own result): the user asked for MAKO's four savings on by default (port 945). It acts only with `banjo_renut_upscale_filter`
+MAKO's own result): the base enables MAKO's four savings by default (port 945). It acts only with `banjo_renut_upscale_filter`
 6, which a player picks.
-
-## Keeping this page
-
-When a port reports that a key breaks its picture (with a comparison against the reference), its default goes to false
-under the rule above, it gets a row in section 1 and in docs/ultimate-fixes.md, and the port that needs it is told to
-set it in its own toml. A switch measured slower on the console goes in 3a with its numbers. A fix or accuracy option
-taken from another port and left off at the user's word goes in section 5, with what it fixes and in which game.

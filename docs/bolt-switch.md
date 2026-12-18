@@ -1,8 +1,6 @@
 # BOLT on the Switch
 
-renut-ultimate (2026-12-11, the user: "I want to do this BOLT's own instrumentation mode ... I want to try and BOLT the
-entire game on top of LTO+PGO but we can just try getting BOLT working on its own first"). Built on FNV-NX v1.1's BOLT
-preparation (CypherNoodle/FNV-NX 6b932cf, GPL-3.0: `docs/bolt-switch.md`, `tools/bolt-switch-llvm21.patch`).
+The upstream BOLT support builds on FNV-NX v1.1 (CypherNoodle/FNV-NX 6b932cf, GPL-3.0). See `tools/bolt-switch-llvm21.patch`.
 
 [LLVM BOLT](https://github.com/llvm/llvm-project/tree/main/bolt) rewrites a linked program from a profile: it lays out
 each function's blocks so the taken path falls through, splits the cold blocks away and orders the functions so the hot
@@ -12,8 +10,7 @@ rewrites, the instrumented program counts while it runs, and the counts become e
 Switch has no branch records, so this base takes the instrumentation route. The instrumented build runs slower, but the
 paths it takes, and how often, are the same.
 
-**Not a step of the prompts** (the user, 2026-12-13: 5 % of the render thread is not worth the time it takes). Over a PGO + LTO build
-that is all it gives; this page and the tools stay for a port that wants it.
+BOLT is optional. The Hydro Thunder Docker build uses PGO and LTO.
 
 Status (2026-12-12): the whole chain works on the console with Katamari, both ways ("What is verified"). Over a plain
 build: the main game thread 7-8 % less CPU a frame, the second game thread 16 %, the frame rate up 2-4 %. Over a fresh
@@ -85,7 +82,7 @@ and on Windows (Git Bash): `bash tools/switch/bolt/build_runtime.sh` (`out/bolt/
    request` lines (without the `(*N)`), put the missing ones in the list and run it again.
 3. `python tools/switch/bolt/bolt_nro.py renut.instr.elf out/bolt/renut_instr.nro --build-dir app/out/switch-bolt`
    (writes `renut_instr.elf`, the filled ELF, beside it).
-4. On the console (the user's word, the console slot arranged with the other sessions): the NRO in the game's folder,
+4. On the console: the NRO in the game's folder,
    play the scenes to optimise; the log says `[bolt] instrumented NRO: ...` at the start and `[bolt] counters dumped`
    each minute. Fetch `bolt/counters_*.bin`.
 5. `python tools/switch/bolt/counters_to_fdata.py out/bolt/renut_instr.elf out/bolt/katamari.fdata counters_*.bin`
@@ -101,7 +98,7 @@ and on Windows (Git Bash): `bash tools/switch/bolt/build_runtime.sh` (`out/bolt/
 
 ## Sizing the reserves
 
-The user (2026-12-12): "fix the reserve to what bolt actually uses". A reserve is file-backed: what BOLT leaves of it
+A reserve is file-backed: what BOLT leaves of it
 is still in the NRO and in memory. It sits after `.text`, so a different size moves only the read-only data and the
 data after it, not one function: the reserve starts at the same address and BOLT's `.fdata` (function names and offsets
 in them) fits every link of the same objects. So:
@@ -190,8 +187,7 @@ the same info block and dump as the app), `build_probe.sh` (the BOLT layout, sma
 
   The profile and the test are the same attract loop, so real play may gain less; a PGO build already lays out some
   blocks the same way, so BOLT over PGO + LTO will gain less than over a plain build.
-- 2026-12-12, Katamari on the console, BOLT over PGO + LTO (the user: "BOLT the entire game on top of LTO+PGO", "I want
-  all code profiled", "fix the reserve to what bolt actually uses"). A fresh PGO profile (an instrumented build's
+- 2026-12-12, Katamari on the console, BOLT over PGO + LTO. A fresh PGO profile (an instrumented build's
   25-minute attract loop, `out/bolt/pgo-kat3`), PGO + LTO with the BOLT layout, every function instrumented: 83,128
   functions, 1,936,636 counters, 64,899 indirect call sites (2-3 minutes and 14.3 GB in WSL: `memory=16GB`), reserves
   166 MB and 22 MB (BOLT used 164 and 21). The first console run hung the whole console: its first dump wrote the

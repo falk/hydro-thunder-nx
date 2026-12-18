@@ -5,7 +5,7 @@ port's remap of the hooks and the device layout. Each is that port's finding on 
 
 ## XDK 2.0.11164 (blur-nx, 2026-11-10)
 
-Evidence: blur-nx's `docs/blur-notes.md`, "Renut at XDK 2.0.11164" (D:\blur\blur-nx), with the tools named there.
+Evidence: blur-nx's `docs/blur-notes.md`, "Renut at XDK 2.0.11164", with the tools named there.
 
 - **The first release's unused second argument.** D3D_Lock2DSurface, D3D_LockSurface, D3D_LockResource and
   D3DDevice_BeginCommandBuffer take one more argument than at 5632, unused. pacman-nx met three of them at XDK 21250;
@@ -119,7 +119,7 @@ the other offsets in d3d.h / d3d_native.h one day):
 ## XDK 2.0.20209 (ilomilo-nx, 2026-11-24 to 11-25; ports 284-291)
 
 Evidence: ilomilo-nx's `docs/ilomilo-notes.md` ("Renut's Direct3D hooks at ilomilo's addresses", "The device layout"),
-D:\ilomilo\ilomilo-nx, with its tools. Bangai-O HD's port (bangaio-nx) is the same XDK build; ilomilo moved the
+and the tools in ilomilo-nx. Bangai-O HD's port (bangaio-nx) is the same XDK build; ilomilo moved the
 base's hooks by the route N&B -> Bangai-O (bangaio-nx's three-port map) -> ilomilo (its tools/d3d_propagate_ilomilo.py:
 functions paired by shape and call sites), then checked every hook's argument registers with tools/arg_regs_compare.py
 (port 291).
