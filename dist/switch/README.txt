@@ -17,7 +17,15 @@ saves when upgrading. The katamari-nx subfolder contains upstream examples
 and can be skipped.
 
 Hold R while launching a game to open the Homebrew Menu, then select
-Hydro Thunder Hurricane. See the repository README for graphics settings.
+Hydro Thunder Hurricane.
+
+Graphics modes
+--------------
+Press A+B+X+Y+L+R together in game, choose Graphics Mode and close the
+menu to save. Quality targets 30 FPS with 4x anisotropic filtering.
+Performance removes the frame cap and uses 2x anisotropic filtering.
+Actual FPS varies with the scene. Both modes default to 720p handheld
+and 1080p docked, with MSAA off and AMD RCAS sharpening at 50%.
 
 Credits
 -------

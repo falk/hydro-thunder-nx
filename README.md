@@ -26,13 +26,25 @@ It is built on [ReXGlue](https://github.com/rexglue/rexglue-sdk) and [renut_nx_u
 
 Water reflections use pixel shader clipping by default. When upgrading, replace the NRO and both cache files together. If the SD folder has an external `deko3d_glsl.bin`, replace it with the matching file from `out/` so it cannot override the new shaders with an older set. Set `msaa_level = 1` in existing settings and keep `rr6_user_clip_plane = true`. The two graphics presets use single-sample rendering.
 
-### Options
+## Graphics modes
 
-Press the in-game menu combo (default **A+B+X+Y+L+R**, configurable in the menu) to open the Switch options menu. Settings are saved to `sdmc:/switch/hydro-thunder-nx/hydro-thunder.toml`.
+Press **A+B+X+Y+L+R** together in game, choose **Graphics Mode**, then close the menu to apply and save your selection. You can change modes during a race without restarting. The default menu shortcut is configurable.
+
+| Mode | Frame rate | Texture filtering | Best for |
+| --- | --- | --- | --- |
+| **Quality (30 fps)** · default | Targets 30 FPS, or 33.3 ms per frame | 4× anisotropic | Even frame pacing and sharper textures viewed at an angle |
+| **Performance (Unlocked)** | No fixed target or cap | 2× anisotropic | Smoother motion when the hardware can render more than 30 FPS |
+
+**Quality** aims to show each frame for two refreshes on a 60 Hz display. **Performance** lets the frame rate vary with the scene. The Docker build averaged **53.62 FPS** in the [Lake Powell opening on Switch Lite](docs/building.md#5-switch-lite-results). Expect variation between tracks and effects. Neither mode guarantees 60 FPS.
+
+Both presets use the same default render resolution of **720p handheld** and **1080p docked**, with dynamic resolution off. Both disable MSAA and enable AMD RCAS sharpening at 50%. Switching to Performance keeps the same resolution and reduces texture filtering.
+
+### Other options
+
+Settings are saved to `sdmc:/switch/hydro-thunder-nx/hydro-thunder.toml`. See the [preset values](docs/building.md#graphics-settings) if you edit the file by hand.
 
 | Option | Effect |
 | --- | --- |
-| **Graphics Mode** | **Quality (30 fps)** (default): locked 30 fps (`frame_cap = "30"`), MSAA off, 4x AF, AMD RCAS 50%. **Performance (Unlocked)**: unlocked fps (`frame_cap = "Off"`), MSAA off, 2x AF, AMD RCAS 50%. |
 | **Brightness** | Live display gamma/brightness adjustment (`-5` to `+3`). |
 | **Rumble** | Toggle controller vibration. |
 | **Controls & Menu** | Xbox/Switch face-button layout, sideways Joy-Con, right-stick throttle, menu combo, color, font and opacity. |
@@ -42,7 +54,7 @@ When launched from a Sphaira forwarder (`05B9B7E2B0ED7000`), `four_core_mode = t
 ## Status
 
 - Boots, runs menus, boat select and Lake Powell races on a Switch Lite (3 cores, 720p handheld, 460.8 MHz GPU) with the 3D scene, planar water reflections, shadows, SSAO, screen-water effects, HUD and AMD RCAS sharpening.
-- **Switch Lite performance** (18 December 2026). The uncapped Lake Powell opening averaged **53.62 FPS** with Docker and **53.82 FPS** with the native build. Each result covers two ten-second samples at 720p. All four samples ran without blocking shader compilation. See the [benchmark conditions and 1% lows](docs/building.md#5-switch-lite-results). The default Quality preset caps the game at 30 FPS.
+- **Switch Lite performance** (18 December 2026). The uncapped Lake Powell opening averaged **53.62 FPS** with Docker and **53.82 FPS** with the native build. Each result covers two ten-second samples at 720p. All four samples ran without blocking shader compilation. See the [benchmark conditions and 1% lows](docs/building.md#5-switch-lite-results).
 - **Audio**: Built-in XMA frame cache (`banjo_xma_frame_cache = true`, 128 MB, ~92–95% hit rate) cuts XMA decoder CPU ~5x (24% → ~4.5% of a core). Placing the guest FMOD mixer (`XT@823535B8`) off the renderer core (`0x5`) at priority `0x38` eliminates ~99.6% of full-buffer audio repeats during racing.
 - **Native ARM64/NEON hot paths**:
   - `app/src/cpu/hot/hydro_water.h`: bit-exact NEON kernels for the ocean wave spectrum, FFT butterfly, scale and slope passes (`sub_8218A6C0`, `sub_821D31B0`; verified against 100,000 randomized cases under `qemu-aarch64`).

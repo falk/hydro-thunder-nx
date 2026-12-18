@@ -45,9 +45,23 @@ docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/work" hydro-thunder-nx-builder:
 
 Replace `docker/profile/` with the merged counts and `source_root.sha256`, then build with a fresh `app/out/docker-lto/` directory. The shader list in `docker/ht-variants.txt` contains stage hashes and specialization values. The builder compiles these against the shaders extracted from your game.
 
+## Graphics settings
+
+The [Graphics Mode menu](../README.md#graphics-modes) writes the following values to `sdmc:/switch/hydro-thunder-nx/hydro-thunder.toml` when you change presets and close the menu. To edit them manually, close the game first and update the existing keys.
+
+| TOML key | Quality (default) | Performance |
+| --- | --- | --- |
+| `frame_cap` | `"30"` | `"Off"` |
+| `renut_anisotropic_filtering` | `"4x"` | `"2x"` |
+| `msaa_level` | `1` | `1` |
+| `renut_rcas` | `true` | `true` |
+| `renut_rcas_stops` | `1.0` | `1.0` |
+
+The cap is a quoted string. Setting only `frame_cap = "Off"` leaves the other graphics settings unchanged. A value of `1` for `msaa_level` means one sample per pixel, which keeps pixel shader clipping active for water reflections.
+
 ## 5. Switch Lite results
 
-On 18 December 2026 we tested the Lake Powell race opening twice per build on a Switch Lite. We used the same scripted inputs, uncapped 720p handheld rendering, 1× MSAA, 2× anisotropic filtering, a 460.8 MHz GPU and 1331.2 MHz memory. Each sample covers the seventh ten-second frame pacing report.
+On 18 December 2026 we tested the Lake Powell race opening twice per build on a Switch Lite. We used the same scripted inputs, uncapped 720p handheld rendering, 1× MSAA, 2× anisotropic filtering, a 460.8 MHz GPU and 1331.2 MHz memory. Each sample covers the seventh ten-second frame pacing report. These results describe Performance mode on the Lite. Quality mode targets 30 FPS, and docked performance was outside this test.
 
 | Build | FPS by run | Mean FPS | Mean 1% low | Mean GPU time | Mean render thread time |
 | --- | --- | ---: | ---: | ---: | ---: |
